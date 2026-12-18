@@ -141,8 +141,11 @@ final class FanControlModel {
         """
         let folder = FanControlFiles.folder.path
         let config = FanControlFiles.configFolder.path
+        // `do shell script` runs with a bare PATH (/usr/bin:/bin):
+        // chown and friends live in /usr/sbin.
         return """
         set -e
+        export PATH=/usr/bin:/bin:/usr/sbin:/sbin
         launchctl bootout system/\(FanControlFiles.helperLabel) 2>/dev/null || true
         mkdir -p /Library/PrivilegedHelperTools
         install -o root -g wheel -m 755 '\(helper)' '\(FanControlFiles.helperPath)'
@@ -163,6 +166,7 @@ final class FanControlModel {
     /// Stopping the daemon hands the fans back to the Mac (its signal handler).
     nonisolated static var uninstallScript: String {
         """
+        export PATH=/usr/bin:/bin:/usr/sbin:/sbin
         launchctl bootout system/\(FanControlFiles.helperLabel) 2>/dev/null || true
         rm -f '\(FanControlFiles.daemonPlist)' '\(FanControlFiles.helperPath)' '\(FanControlFiles.status.path)'
         """
