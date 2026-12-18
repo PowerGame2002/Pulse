@@ -53,6 +53,7 @@ struct OverviewView: View {
 
     var body: some View {
         let store = model.store
+        ScrollViewReader { scroller in
         ScrollView {
             if store.devices.isEmpty {
                 ProgressView(L10n.t(.waitingForData))
@@ -60,17 +61,43 @@ struct OverviewView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(cardDevices(store)) { device in
-                        DeviceCard(summary: CardSummary(device: device, store: store,
-                                                        preferredMetric: model.settings.cardMetrics[device.id]))
-                            .onTapGesture { selectedDevice = device }
+                        Group {
+                            if device.category == .fans {
+                                FanCard(device: device)
+                            } else {
+                                DeviceCard(summary: CardSummary(device: device, store: store,
+                                                                preferredMetric: model.settings.cardMetrics[device.id]))
+                            }
+                        }
+                        .onTapGesture { selectedDevice = device }
+                        .id(device.id)
                     }
                 }
                 .padding(20)
+                .task {
+                    // Developer aid for --capture: `--open-device fans` opens that detail.
+                    let arguments = ProcessInfo.processInfo.arguments
+                    if let index = arguments.firstIndex(of: "--open-device"), index + 1 < arguments.count {
+                        try? await Task.sleep(for: .seconds(1))
+                        selectedDevice = store.devices.first { $0.id == arguments[index + 1] }
+                    }
+                    if let index = arguments.firstIndex(of: "--scroll-to"), index + 1 < arguments.count {
+                        try? await Task.sleep(for: .seconds(1))
+                        scroller.scrollTo(arguments[index + 1], anchor: .bottom)
+                    }
+                }
             }
         }
         .sheet(item: $selectedDevice) { device in
-            DeviceDetailView(deviceID: device.id)
-                .environment(model)
+            Group {
+                if device.category == .fans {
+                    FanDetailView(deviceID: device.id)
+                } else {
+                    DeviceDetailView(deviceID: device.id)
+                }
+            }
+            .environment(model)
+        }
         }
     }
 

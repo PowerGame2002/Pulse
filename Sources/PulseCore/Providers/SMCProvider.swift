@@ -149,6 +149,16 @@ public final class SMCProvider: SensorProvider {
             guard let rpm = smc.number("F\(fan.index)Ac"), rpm >= 0, rpm < 20_000 else { continue }
             builder.add(Reading(deviceID: Self.fansDeviceID, key: "fan\(fan.index)", name: fan.name,
                                 kind: .fan, unit: .rpm, value: rpm, order: fan.index))
+            // The fan's range, nested under its RPM row.
+            let parent = "\(Self.fansDeviceID)/fan\(fan.index)"
+            if fan.minRPM > 0 {
+                builder.add(Reading(deviceID: Self.fansDeviceID, key: "fan\(fan.index).min", name: "Minimum",
+                                    kind: .fan, unit: .rpm, value: fan.minRPM, order: 0, parentID: parent))
+            }
+            if fan.maxRPM > 0 {
+                builder.add(Reading(deviceID: Self.fansDeviceID, key: "fan\(fan.index).max", name: "Maximum",
+                                    kind: .fan, unit: .rpm, value: fan.maxRPM, order: 1, parentID: parent))
+            }
             if fan.maxRPM > fan.minRPM {
                 let percent = ((rpm - fan.minRPM) / (fan.maxRPM - fan.minRPM) * 100).clamped(to: 0...100)
                 builder.add(Reading(deviceID: Self.fansDeviceID, key: "fan\(fan.index).percent",

@@ -46,7 +46,7 @@ public enum BlackBoxChannel: String, CaseIterable, Codable, Sendable {
         case .memoryLoad:
             return readings.first { $0.id == "\(DeviceIDs.memory)/load" }?.value
         case .fanSpeed:
-            return maximum { $0.kind == .fan }
+            return maximum { $0.kind == .fan && $0.parentID == nil }
         case .systemPower:
             return readings.first { $0.id == "\(DeviceIDs.system)/smc.PSTR" }?.value
         case .batteryCharge:

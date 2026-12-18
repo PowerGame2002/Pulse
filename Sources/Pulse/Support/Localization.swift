@@ -23,6 +23,18 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
 enum L10n {
     @MainActor static var language: AppLanguage = .system
 
+    /// Fan names come from the SMC in English ("Left side", "Fan #2").
+    @MainActor static func fanName(_ name: String) -> String {
+        guard language.resolved == .hungarian else { return name }
+        let lower = name.lowercased()
+        if lower.hasPrefix("left") { return "Bal oldali" }
+        if lower.hasPrefix("right") { return "Jobb oldali" }
+        if lower.hasPrefix("center") || lower.hasPrefix("centre") { return "Középső" }
+        if lower.hasPrefix("exhaust") { return "Elszívó" }
+        if name.hasPrefix("Fan #") { return "Ventilátor " + name.dropFirst(4) }
+        return name
+    }
+
     @MainActor static func t(_ key: Key) -> String {
         let table = language.resolved == .hungarian ? hungarian : english
         return table[key] ?? english[key] ?? key.rawValue
@@ -56,6 +68,8 @@ enum L10n {
         // Channels
         case channelCpuTemp, channelGpuTemp, channelSsdTemp, channelCpuLoad, channelGpuLoad
         case channelMemoryLoad, channelFan, channelPower, channelBattery
+        // Fans
+        case fansTitle, fanCount, fanAverageHelp, fanRange
     }
 
     private static let english: [Key: String] = [
@@ -101,6 +115,9 @@ enum L10n {
         .channelCpuTemp: "CPU temperature", .channelGpuTemp: "GPU temperature", .channelSsdTemp: "SSD temperature",
         .channelCpuLoad: "CPU load", .channelGpuLoad: "GPU load", .channelMemoryLoad: "Memory used",
         .channelFan: "Fan speed", .channelPower: "System power", .channelBattery: "Battery charge",
+        .fansTitle: "Fans", .fanCount: "%d fans",
+        .fanAverageHelp: "Average speed within the fans' own range (minimum → maximum)",
+        .fanRange: "Range",
     ]
 
     private static let hungarian: [Key: String] = [
@@ -147,6 +164,9 @@ enum L10n {
         .channelCpuTemp: "CPU hőfok", .channelGpuTemp: "GPU hőfok", .channelSsdTemp: "SSD hőfok",
         .channelCpuLoad: "CPU terhelés", .channelGpuLoad: "GPU terhelés", .channelMemoryLoad: "Memória",
         .channelFan: "Ventilátor", .channelPower: "Rendszer fogyasztás", .channelBattery: "Akku töltöttség",
+        .fansTitle: "Ventilátorok", .fanCount: "%d ventilátor",
+        .fanAverageHelp: "Átlagos fordulat a ventilátorok saját tartományában (minimum → maximum)",
+        .fanRange: "Tartomány",
     ]
 }
 

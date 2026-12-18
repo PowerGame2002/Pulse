@@ -52,7 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ends cleanly instead of looking like a crash.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { NSApp.terminate(nil) }
+        source.setEventHandler { [weak self] in
+            // An open sheet makes AppKit postpone terminate(); a signal must
+            // still end the app, so close the session and exit directly.
+            for window in NSApp.windows { window.attachedSheet.map { window.endSheet($0) } }
+            NSApp.terminate(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                self?.model.shutdown()
+                exit(0)
+            }
+        }
         source.resume()
         termSource = source
         WindowCapture.scheduleIfRequested()
@@ -107,15 +116,28 @@ enum WindowCapture {
         guard let index = arguments.firstIndex(of: "--capture"), index + 1 < arguments.count else { return }
         let path = arguments[index + 1]
         let delay = index + 2 < arguments.count ? Double(arguments[index + 2]) ?? 8 : 8
+        // Optional `--window-height <points>` shows more of the page.
+        let height = arguments.firstIndex(of: "--window-height").flatMap { index in
+            index + 1 < arguments.count ? Double(arguments[index + 1]) : nil
+        }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(delay))
+            try? await Task.sleep(for: .seconds(2))
+            if let height, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
+                var frame = window.frame
+                frame.origin.y += frame.height - height
+                frame.size.height = height
+                window.setFrame(frame, display: true)
+            }
+            try? await Task.sleep(for: .seconds(max(0, delay - 2)))
             capture(to: URL(fileURLWithPath: path))
         }
     }
 
     static func capture(to url: URL) {
         let windows = NSApp.windows.filter { $0.isVisible && $0.level == .normal && $0.frame.width > 400 }
-        guard let window = windows.first,
+        // An open sheet is what the user looks at: capture it instead.
+        let main = windows.first
+        guard let window = main?.attachedSheet ?? main,
               let view = window.contentView?.superview ?? window.contentView,
               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             FileHandle.standardError.write(Data("capture: no window (\(NSApp.windows.count) total)\n".utf8))
