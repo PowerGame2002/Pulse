@@ -85,8 +85,8 @@ private struct MenuBarSettings: View {
                     .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
                     ForEach(sensors) { reading in
                         HStack {
-                            Text(store.device(reading.deviceID)?.name ?? "").foregroundStyle(.secondary)
-                            Text(reading.name)
+                            Text(store.device(reading.deviceID)?.title ?? "").foregroundStyle(.secondary)
+                            Text(reading.title)
                             Spacer()
                             Button(role: .destructive) {
                                 settings.toggleMenuBar(reading.id)

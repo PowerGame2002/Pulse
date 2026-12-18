@@ -92,7 +92,7 @@ struct MenuBarPanel: View {
                         .foregroundStyle(Palette.accent(for: device.category))
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(device.name).font(.callout.weight(.medium)).lineLimit(1)
+                        Text(device.title).font(.callout.weight(.medium)).lineLimit(1)
                         Text(SensorTree.headline(for: device, store: store, formatter: formatter))
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }

@@ -23,6 +23,11 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
 enum L10n {
     @MainActor static var language: AppLanguage = .system
 
+    /// Inline pair for page-specific text that has no use elsewhere.
+    @MainActor static func pick(_ hungarian: String, _ english: String) -> String {
+        language.resolved == .hungarian ? hungarian : english
+    }
+
     /// Fan names come from the SMC in English ("Left side", "Fan #2").
     @MainActor static func fanName(_ name: String) -> String {
         guard language.resolved == .hungarian else { return name }

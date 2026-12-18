@@ -21,7 +21,7 @@ struct DetailChart: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(reading?.name ?? readingID).font(.title3.weight(.semibold))
+                    Text(reading?.title ?? readingID).font(.title3.weight(.semibold))
                     Text(L10n.t(.lastMinutes)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -140,7 +140,7 @@ struct DeviceDetailView: View {
             let accent = Palette.accent(for: device.category)
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Label(device.name, systemImage: device.category.symbol)
+                    Label(device.title, systemImage: device.category.symbol)
                         .font(.title2.weight(.semibold))
                     Spacer()
                     Button(L10n.t(.close)) { dismiss() }
@@ -158,7 +158,7 @@ struct DeviceDetailView: View {
                                 settings.cardMetrics[deviceID] = option.id
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.name).font(.caption).lineLimit(1)
+                                    Text(option.title).font(.caption).lineLimit(1)
                                     Text(settings.formatter.string(option.value, unit: option.unit))
                                         .font(.callout.weight(.semibold)).monospacedDigit()
                                 }

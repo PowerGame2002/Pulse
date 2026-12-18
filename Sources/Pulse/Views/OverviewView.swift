@@ -131,10 +131,10 @@ struct DeviceCard: View {
                     .frame(width: 30, height: 30)
                     .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(summary.device.name)
+                    Text(summary.device.title)
                         .font(.headline)
                         .lineLimit(1)
-                    if let detail = summary.device.detail {
+                    if let detail = summary.device.subtitle {
                         Text(detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -155,7 +155,7 @@ struct DeviceCard: View {
                         .font(.system(size: 30, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text(primary.name)
+                    Text(primary.title)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -170,7 +170,7 @@ struct DeviceCard: View {
                               color: accent, domain: metric.unit == .percent ? 0...100 : nil)
                         .frame(height: 54)
                     if metric.id != summary.primary?.id {
-                        Text("\(metric.name) · \(formatter.string(metric.value, unit: metric.unit))")
+                        Text("\(metric.title) · \(formatter.string(metric.value, unit: metric.unit))")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -181,7 +181,7 @@ struct DeviceCard: View {
                 HStack(spacing: 14) {
                     ForEach(summary.secondary) { reading in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(reading.name)
+                            Text(reading.title)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -198,6 +198,6 @@ struct DeviceCard: View {
         .frame(minHeight: 214, alignment: .top)
         .card()
         .contentShape(RoundedRectangle(cornerRadius: 14))
-        .help(summary.device.name)
+        .help(summary.device.title)
     }
 }

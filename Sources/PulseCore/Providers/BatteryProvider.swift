@@ -109,7 +109,7 @@ public final class BatteryProvider: SensorProvider {
     }
 
     /// "Normal", "Service Recommended", ... from the power source API.
-    private func condition() -> String? {
+    static func condition() -> String? {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         for source in list {
@@ -130,7 +130,7 @@ public final class BatteryProvider: SensorProvider {
     public func sample(into builder: inout SampleBuilder, at date: Date) {
         guard let state = Self.state(from: IORegistry.properties(of: service)) else { return }
         if date.timeIntervalSince(cachedCondition.time) > 60 {
-            cachedCondition = (condition(), date)
+            cachedCondition = (Self.condition(), date)
         }
         let id = DeviceIDs.battery
         let status = state.isCharging ? "Charging" : (state.externalConnected ? "On power adapter" : "On battery")

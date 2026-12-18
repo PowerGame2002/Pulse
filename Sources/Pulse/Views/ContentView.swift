@@ -3,13 +3,20 @@ import PulseCore
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview, sensors, crashWatch
+    case overview, sensors, processes, battery, crashWatch
     var id: String { rawValue }
+
+    /// Pages that apply to this Mac (no battery page on a desktop).
+    @MainActor static func available(hasBattery: Bool) -> [Page] {
+        allCases.filter { $0 != .battery || hasBattery }
+    }
 
     @MainActor var title: String {
         switch self {
         case .overview: L10n.t(.overview)
         case .sensors: L10n.t(.sensors)
+        case .processes: L10n.pick("Programok", "Processes")
+        case .battery: L10n.pick("Akku-egészség", "Battery Health")
         case .crashWatch: L10n.t(.crashWatch)
         }
     }
@@ -18,6 +25,8 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .overview: "square.grid.2x2"
         case .sensors: "list.bullet.indent"
+        case .processes: "flame"
+        case .battery: "battery.75percent"
         case .crashWatch: "heart.text.square"
         }
     }
@@ -34,7 +43,7 @@ struct ContentView: View {
         let _ = model.settings.language
         NavigationSplitView {
             List(selection: Binding(get: { Optional(page) }, set: { page = $0 ?? .overview })) {
-                ForEach(Page.allCases) { page in
+                ForEach(Page.available(hasBattery: model.store.device(DeviceIDs.battery) != nil)) { page in
                     Label(page.title, systemImage: page.symbol).tag(page)
                 }
                 if !model.store.devices.isEmpty {
@@ -44,7 +53,7 @@ struct ContentView: View {
                                 self.page = .sensors
                                 collapsedDevices = Set(model.store.devices.map(\.id)).subtracting([device.id])
                             } label: {
-                                Label(device.name, systemImage: device.category.symbol)
+                                Label(device.title, systemImage: device.category.symbol)
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
@@ -59,6 +68,8 @@ struct ContentView: View {
                 switch page {
                 case .overview: OverviewView()
                 case .sensors: SensorsView(search: $search, collapsedDevices: $collapsedDevices)
+                case .processes: ProcessesView()
+                case .battery: BatteryHealthView()
                 case .crashWatch: CrashWatchView()
                 }
             }

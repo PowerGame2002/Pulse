@@ -55,7 +55,7 @@ struct SensorsView: View {
                                 }
                             }
                         } header: {
-                            sectionHeader(title: section.device.name, symbol: section.device.category.symbol,
+                            sectionHeader(title: section.device.title, symbol: section.device.category.symbol,
                                           detail: SensorTree.headline(for: section.device, store: store,
                                                                       formatter: settings.formatter),
                                           id: section.id, color: Palette.accent(for: section.device.category))
@@ -174,7 +174,7 @@ struct SensorsView: View {
                 } else {
                     Spacer().frame(width: 14)
                 }
-                Text(reading.name).lineLimit(1)
+                Text(reading.title).lineLimit(1)
                 if isFavorite {
                     Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow)
                 }
@@ -235,7 +235,7 @@ struct SensorsView: View {
             }
         }
         Button(L10n.t(.copyAsText)) {
-            let text = "\(reading.name): \(settings.formatter.string(reading.value, unit: reading.unit))"
+            let text = "\(reading.title): \(settings.formatter.string(reading.value, unit: reading.unit))"
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }

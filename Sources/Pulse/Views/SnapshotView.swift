@@ -28,7 +28,7 @@ struct SnapshotView: View {
                     HStack {
                         Image(systemName: section.device.category.symbol)
                             .foregroundStyle(Palette.accent(for: section.device.category))
-                        Text(section.device.name).font(.headline)
+                        Text(section.device.title).font(.headline)
                         Spacer()
                         Text(SensorTree.headline(for: section.device, store: store, formatter: formatter))
                             .font(.caption).foregroundStyle(.secondary)
@@ -55,7 +55,7 @@ struct SnapshotView: View {
         let level = settings.thresholds.level(for: reading.value, unit: reading.unit, kind: reading.kind)
         let colored = reading.unit == .celsius || reading.kind == .load
         return HStack {
-            Text(reading.name).padding(.leading, CGFloat(indent * 16)).foregroundStyle(.white.opacity(0.85))
+            Text(reading.title).padding(.leading, CGFloat(indent * 16)).foregroundStyle(.white.opacity(0.85))
             Spacer()
             Sparkline(points: store.history(for: reading.id, last: 180),
                       color: colored ? level.color : .blue, domain: reading.unit == .percent ? 0...100 : nil)

@@ -318,3 +318,49 @@ struct FileTests {
         #expect(DiagnosticReportScanner.parse(head: other, url: url, modified: .distantPast) == nil)
     }
 }
+
+
+@Suite("Battery report and processes")
+struct BatteryReportTests {
+    private func state(max: Double, design: Double, cycles: Double) -> BatteryProvider.State {
+        BatteryProvider.State(currentCapacity: max, maxCapacity: max, designCapacity: design, voltage: 12.5,
+                              amperage: 0, cycleCount: cycles, designCycleCount: 1000, externalConnected: true)
+    }
+
+    @Test func parsesCellsAndFlagsAWornPack() {
+        let properties: [String: Any] = [
+            "BatteryData": ["CellVoltage": [4231, 4256, 4059], "Qmax": [6888, 6921, 7150], "Serial": "ABC"],
+            "Manufacturer": "SMP", "DeviceName": "bq20z451", "PermanentFailureStatus": 0, "FullyCharged": true,
+        ]
+        let report = BatteryReport.report(state: state(max: 2401, design: 8600, cycles: 647), properties: properties,
+                                          condition: "Service Recommended", adapter: ["Watts": 85])
+        #expect(report.cellVoltages == [4.231, 4.256, 4.059])
+        #expect(report.serial == "ABC")
+        #expect(report.adapterWatts == 85)
+        #expect(abs((report.healthPercent ?? 0) - 27.9) < 0.1)
+        #expect(abs((report.cellImbalance ?? 0) - 0.197) < 0.001)
+        #expect(report.cyclePercent == 64.7)
+        #expect(report.verdict == .replace)
+    }
+
+    @Test func verdictFollowsHealthWhenMacOSIsSilent() {
+        let fresh = BatteryReport(state: state(max: 8000, design: 8600, cycles: 50))
+        let aging = BatteryReport(state: state(max: 6000, design: 8600, cycles: 500))
+        let failed = BatteryReport(state: state(max: 8000, design: 8600, cycles: 50), permanentFailure: true)
+        #expect(fresh.verdict == .good)
+        #expect(aging.verdict == .aging)
+        #expect(failed.verdict == .replace)
+    }
+
+    @Test func helpersFoldIntoTheirApp() {
+        #expect(ProcessMonitor.outermostBundle(in: "/Applications/Google Chrome.app/Contents/Frameworks/X.framework/Helpers/Chrome Helper.app/Contents/MacOS/Chrome Helper") == "/Applications/Google Chrome.app")
+        #expect(ProcessMonitor.outermostBundle(in: "/usr/libexec/trustd") == nil)
+    }
+
+    @Test func samplesOwnProcess() {
+        let monitor = ProcessMonitor()
+        _ = monitor.sample()
+        let usages = monitor.sample()
+        #expect(usages.contains { $0.pids.contains(ProcessInfo.processInfo.processIdentifier) })
+    }
+}

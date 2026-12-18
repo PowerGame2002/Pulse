@@ -35,11 +35,11 @@ struct SensorTree {
         }
 
         favorites = settings.favorites.compactMap { store.reading($0) }.filter { reading in
-            visible(reading) && (query.isEmpty || reading.name.lowercased().contains(query))
+            visible(reading) && (query.isEmpty || reading.title.lowercased().contains(query))
         }
 
         sections = store.devices.compactMap { device in
-            let deviceMatches = query.isEmpty || device.name.lowercased().contains(query)
+            let deviceMatches = query.isEmpty || device.title.lowercased().contains(query)
             let readings = store.readings(of: device.id).filter(visible)
             let childrenByParent = Dictionary(grouping: readings.filter { $0.parentID != nil }) { $0.parentID! }
             let parentIDs = Set(readings.map(\.id))
@@ -52,10 +52,10 @@ struct SensorTree {
                     let rows = readings.compactMap { reading -> Row? in
                         let children = childrenByParent[reading.id] ?? []
                         let kindMatches = kind.rawValue.contains(query)
-                        if deviceMatches || kindMatches || reading.name.lowercased().contains(query) {
+                        if deviceMatches || kindMatches || reading.title.lowercased().contains(query) {
                             return Row(reading: reading, children: children)
                         }
-                        let matchingChildren = children.filter { $0.name.lowercased().contains(query) }
+                        let matchingChildren = children.filter { $0.title.lowercased().contains(query) }
                         return matchingChildren.isEmpty ? nil : Row(reading: reading, children: matchingChildren)
                     }
                     return rows.isEmpty ? nil : Group(kind: kind, rows: rows)
@@ -92,13 +92,13 @@ struct SensorTree {
     func text(store: SensorStore, formatter: ValueFormatter) -> String {
         var lines: [String] = []
         for section in sections {
-            lines.append(section.device.name)
+            lines.append(section.device.title)
             for group in section.groups {
                 lines.append("  \(group.kind.label)")
                 for row in group.rows {
-                    lines.append("    \(row.reading.name): \(formatter.string(row.reading.value, unit: row.reading.unit))")
+                    lines.append("    \(row.reading.title): \(formatter.string(row.reading.value, unit: row.reading.unit))")
                     for child in row.children {
-                        lines.append("      \(child.name): \(formatter.string(child.value, unit: child.unit))")
+                        lines.append("      \(child.title): \(formatter.string(child.value, unit: child.unit))")
                     }
                 }
             }
