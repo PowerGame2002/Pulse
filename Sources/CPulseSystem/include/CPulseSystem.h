@@ -36,6 +36,11 @@ bool pulse_smc_read(PulseSMC *_Nonnull smc, uint32_t key,
                     uint8_t *_Nonnull outBytes, uint32_t *_Nonnull outSize,
                     uint32_t *_Nonnull outType);
 
+/// Writes the raw bytes of a key; `size` must match the key's size.
+/// Needs root. Returns true on success.
+bool pulse_smc_write(PulseSMC *_Nonnull smc, uint32_t key,
+                     const uint8_t *_Nonnull bytes, uint32_t size);
+
 /// Returns the key at a given enumeration index (0 ..< #KEY). Returns 0 on failure.
 uint32_t pulse_smc_key_at_index(PulseSMC *_Nonnull smc, uint32_t index);
 

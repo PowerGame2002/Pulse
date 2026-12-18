@@ -413,6 +413,8 @@ struct FanDetailView: View {
                     .card()
                 }
             }
+
+            FanControlSection(fans: fans)
         }
         .padding(24)
         .frame(minWidth: 680, minHeight: 500)

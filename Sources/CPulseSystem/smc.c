@@ -1,5 +1,6 @@
 // SMC access through the AppleSMC IOKit user client.
-// Read-only: this file never issues a write command.
+// Reads work for every user. pulse_smc_write works only as root: only the
+// fan helper daemon calls it, never the app.
 
 #include "CPulseSystem.h"
 
@@ -10,6 +11,7 @@
 enum {
     kSMCUserClientSelector = 2,   // kSMCHandleYPCEvent
     kSMCCmdReadBytes       = 5,
+    kSMCCmdWriteBytes      = 6,
     kSMCCmdReadIndex       = 8,
     kSMCCmdReadKeyInfo     = 9,
 };
@@ -165,4 +167,20 @@ uint32_t pulse_smc_key_at_index(PulseSMC *smc, uint32_t index) {
         return 0;
     }
     return output.key;
+}
+
+bool pulse_smc_write(PulseSMC *smc, uint32_t key, const uint8_t *bytes, uint32_t size) {
+    PulseSMCKeyInfo info;
+    if (!pulse_smc_key_info(smc, key, &info) || info.dataSize != size || size > 32) {
+        return false;
+    }
+    SMCParamStruct input;
+    SMCParamStruct output;
+    memset(&input, 0, sizeof(input));
+    memset(&output, 0, sizeof(output));
+    input.key = key;
+    input.keyInfo.dataSize = size;
+    input.data8 = kSMCCmdWriteBytes;
+    memcpy(input.bytes, bytes, size);
+    return smc_call(smc, &input, &output);
 }

@@ -66,12 +66,33 @@ public enum SMCDecoder {
         }
     }
 
+    /// The inverse of `decode`, for the types fan control writes.
+    public static func encode(type: String, value: Double) -> [UInt8]? {
+        switch type {
+        case "flt ":
+            let bits = Float(value).bitPattern
+            return [UInt8(bits & 0xff), UInt8(bits >> 8 & 0xff), UInt8(bits >> 16 & 0xff), UInt8(bits >> 24)]
+        case "ui8 ":
+            return [UInt8(max(0, min(255, value.rounded())))]
+        case "ui16":
+            let raw = UInt16(max(0, min(65535, value.rounded())))
+            return [UInt8(raw >> 8), UInt8(raw & 0xff)]
+        default:
+            let chars = Array(type)
+            guard chars.count == 4, chars[0] == "f", chars[1] == "p",
+                  let fractionBits = Int(String(chars[3]), radix: 16) else { return nil }
+            let raw = UInt16(max(0, min(65535, (value * Double(1 << fractionBits)).rounded())))
+            return [UInt8(raw >> 8), UInt8(raw & 0xff)]
+        }
+    }
+
     private static func bigEndianUInt(_ bytes: [UInt8], count: Int) -> UInt64 {
         bytes.prefix(count).reduce(0) { ($0 << 8) | UInt64($1) }
     }
 }
 
-/// A read-only connection to the System Management Controller.
+/// A connection to the System Management Controller. Reading works for
+/// everyone; `write` needs root (the fan helper).
 public final class SMC {
     private let handle: OpaquePointer
 
@@ -105,6 +126,22 @@ public final class SMC {
 
     public func number(_ key: String) -> Double? {
         read(key)?.number
+    }
+
+    @discardableResult
+    public func write(_ key: String, bytes: [UInt8]) -> Bool {
+        bytes.withUnsafeBufferPointer { pointer in
+            pulse_smc_write(handle, FourCC.code(key), pointer.baseAddress!, UInt32(bytes.count))
+        }
+    }
+
+    /// Writes a number in the key's own type (fpe2, flt, ui8, ui16).
+    @discardableResult
+    public func write(_ key: String, number: Double) -> Bool {
+        guard let current = read(key), let bytes = SMCDecoder.encode(type: current.type, value: number) else {
+            return false
+        }
+        return write(key, bytes: bytes)
     }
 
     /// Every key the SMC exposes. Slow (one call per key): do it once.

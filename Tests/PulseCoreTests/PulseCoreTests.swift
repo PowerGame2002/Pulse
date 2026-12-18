@@ -364,3 +364,86 @@ struct BatteryReportTests {
         #expect(usages.contains { $0.pids.contains(ProcessInfo.processInfo.processIdentifier) })
     }
 }
+
+// MARK: - Fan control
+
+@Suite("Fan control")
+struct FanControlTests {
+    let limits = [FanController.Limits(min: 2000, max: 6000), FanController.Limits(min: 2000, max: 5600)]
+
+    @Test func encodeRoundTrips() {
+        for (type, value) in [("fpe2", 2504.25), ("flt ", 3100.5), ("ui16", 3), ("ui8 ", 1)] {
+            let bytes = SMCDecoder.encode(type: type, value: value)!
+            #expect(SMCDecoder.decode(type: type, bytes: bytes) == value)
+        }
+        // Measured on a MacBookPro11,3: F0Mn reads 21c0 = 2160 RPM.
+        #expect(SMCDecoder.encode(type: "fpe2", value: 2160) == [0x21, 0xc0])
+    }
+
+    @Test func systemFansAreLeftAlone() {
+        var controller = FanController()
+        let targets = controller.step(config: FanControlConfig(), temperature: 70, limits: limits,
+                                      current: [2500, 2400], elapsed: 1)
+        #expect(targets == [nil, nil])
+    }
+
+    @Test func manualRampsGradually() {
+        var controller = FanController()
+        let config = FanControlConfig(fans: [.init(mode: .manual, manualRPM: 5000)], rampRPMPerSecond: 100)
+        var first = controller.step(config: config, temperature: 60, limits: limits, current: [2500, 2400], elapsed: 1)
+        #expect(first[0] == 2600)
+        #expect(first[1] == nil)
+        for _ in 0..<40 {
+            first = controller.step(config: config, temperature: 60, limits: limits, current: [2500, 2400], elapsed: 1)
+        }
+        #expect(first[0] == 5000)
+    }
+
+    @Test func manualIsClampedToTheFanRange() {
+        var controller = FanController()
+        let config = FanControlConfig(fans: [.init(mode: .manual, manualRPM: 9000)], rampRPMPerSecond: 1000)
+        var target: Double?
+        for _ in 0..<10 {
+            target = controller.step(config: config, temperature: 60, limits: limits, current: [5900, 0], elapsed: 1)[0]
+        }
+        #expect(target == 6000)
+    }
+
+    @Test func autoFollowsTheCurve() {
+        var controller = FanController()
+        let config = FanControlConfig(fans: [.init(mode: .auto), .init(mode: .auto)],
+                                      quietTemperature: 50, fullTemperature: 90, rampRPMPerSecond: 1000)
+        var targets: [Double?] = []
+        for _ in 0..<10 {
+            targets = controller.step(config: config, temperature: 70, limits: limits, current: [2000, 2000], elapsed: 1)
+        }
+        #expect(targets[0] == 4000)
+        #expect(targets[1] == 3800)
+        // No temperature: the Mac takes over rather than a guess.
+        #expect(controller.step(config: config, temperature: nil, limits: limits, current: [4000, 3800], elapsed: 1) == [nil, nil])
+    }
+
+    @Test func overheatForcesFullSpeedFastAndReleases() {
+        var controller = FanController()
+        let config = FanControlConfig(fans: [.init(mode: .manual, manualRPM: 2000)], rampRPMPerSecond: 50)
+        _ = controller.step(config: config, temperature: 60, limits: limits, current: [2000, 2000], elapsed: 1)
+        let hot = controller.step(config: config, temperature: 96, limits: limits, current: [2000, 2000], elapsed: 1)
+        #expect(controller.overheat)
+        #expect(hot[0] == 2600)
+        _ = controller.step(config: config, temperature: 90, limits: limits, current: [2600, 2000], elapsed: 1)
+        #expect(controller.overheat)
+        _ = controller.step(config: config, temperature: 80, limits: limits, current: [3200, 2000], elapsed: 1)
+        #expect(!controller.overheat)
+    }
+
+    @Test func configRoundTripsAndSanitizes() throws {
+        let config = FanControlConfig(fans: [.init(mode: .auto), .init(mode: .manual, manualRPM: 3000)],
+                                      quietTemperature: 10, fullTemperature: 200, rampRPMPerSecond: 0)
+        let decoded = try JSONDecoder().decode(FanControlConfig.self, from: JSONEncoder().encode(config))
+        #expect(decoded == config)
+        let safe = config.sanitized()
+        #expect(safe.quietTemperature == 30)
+        #expect(safe.fullTemperature == 95)
+        #expect(safe.rampRPMPerSecond == 20)
+    }
+}
