@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var isLogging = false
     private(set) var logURL: URL?
     var toast: Toast?
+    @ObservationIgnored var didOpenWindowAtLaunch = false
 
     @ObservationIgnored private var sampler: Sampler?
     @ObservationIgnored private var logger: CSVLogger?

@@ -39,14 +39,30 @@ struct MenuBarLabelContent: View {
 /// image first.
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // Reading `generation` makes the label refresh with every sample.
         let _ = model.store.generation
-        if let image = render() {
-            Image(nsImage: image)
-        } else {
-            Image(systemName: "waveform.path.ecg")
+        Group {
+            if let image = render() {
+                Image(nsImage: image)
+            } else {
+                Image(systemName: "waveform.path.ecg")
+            }
+        }
+        .task { openMainWindowAtLaunch() }
+    }
+
+    /// The menu bar label exists from launch to quit, so it is the one place
+    /// that can open the main window when macOS restored it as closed.
+    @MainActor private func openMainWindowAtLaunch() {
+        guard !model.didOpenWindowAtLaunch else { return }
+        model.didOpenWindowAtLaunch = true
+        let hasWindow = NSApp.windows.contains { $0.isVisible && $0.level == .normal && $0.frame.width > 400 }
+        if !hasWindow {
+            openWindow(id: "main")
+            NSApp.activate()
         }
     }
 
