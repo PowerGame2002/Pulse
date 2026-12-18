@@ -60,23 +60,97 @@ private func fanLevelColor(_ fraction: Double) -> Color {
 
 /// A fan icon that turns at a speed proportional to the real RPM (scaled
 /// down, so it reads as motion rather than flicker).
+///
+/// The rotation runs as a Core Animation on the render server, not in
+/// SwiftUI: main-thread work such as a chart update cannot make it stutter.
 struct SpinningFan: View {
     let rpm: Double
     var color: Color
     var size: CGFloat = 22
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: rpm < 1)) { context in
-            let turnsPerSecond = rpm / 2000
-            let angle = context.date.timeIntervalSinceReferenceDate * turnsPerSecond * 360
-            Image(systemName: "fan.fill")
-                .font(.system(size: size * 0.62, weight: .semibold))
-                .foregroundStyle(color)
-                .rotationEffect(.degrees(angle.truncatingRemainder(dividingBy: 360)))
-        }
-        .frame(width: size, height: size)
-        .background(color.opacity(0.14), in: Circle())
-        .accessibilityHidden(true)
+        FanRotor(turnsPerSecond: rpm / 2000, color: NSColor(color), glyphSize: size * 0.62)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.14), in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+private struct FanRotor: NSViewRepresentable {
+    let turnsPerSecond: Double
+    let color: NSColor
+    let glyphSize: CGFloat
+
+    func makeNSView(context: Context) -> RotorView {
+        RotorView()
+    }
+
+    func updateNSView(_ view: RotorView, context: Context) {
+        view.configure(color: color, glyphSize: glyphSize)
+        view.setSpeed(turnsPerSecond)
+    }
+}
+
+final class RotorView: NSView {
+    private let rotor = CALayer()
+    private var speed = 0.0
+    private var glyphKey = ""
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(rotor)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rotor.bounds = bounds
+        rotor.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        rotor.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+    }
+
+    func configure(color: NSColor, glyphSize: CGFloat) {
+        let key = "\(color)-\(glyphSize)"
+        guard key != glyphKey else { return }
+        glyphKey = key
+        let configuration = NSImage.SymbolConfiguration(pointSize: glyphSize, weight: .semibold)
+            .applying(.init(paletteColors: [color]))
+        let image = NSImage(systemSymbolName: "fan.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)
+        rotor.contents = image
+        rotor.contentsGravity = .center
+    }
+
+    /// Changes speed without a jump: the new spin starts from the angle the
+    /// rotor is showing right now.
+    func setSpeed(_ turnsPerSecond: Double) {
+        let target = max(0, turnsPerSecond)
+        // Ignore tiny RPM jitter, so the spin is not restarted every sample.
+        guard abs(target - speed) > max(0.02, speed * 0.03) || (target == 0) != (speed == 0) else { return }
+        speed = target
+        let angle = (rotor.presentation()?.value(forKeyPath: "transform.rotation.z") as? Double) ?? 0
+        rotor.removeAnimation(forKey: "spin")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rotor.setValue(angle, forKeyPath: "transform.rotation.z")
+        CATransaction.commit()
+        guard target > 0 else { return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        // Clockwise in a flipped view means a growing angle.
+        spin.fromValue = angle
+        spin.toValue = angle + 2 * Double.pi
+        spin.duration = 1 / target
+        spin.repeatCount = .infinity
+        spin.isRemovedOnCompletion = false
+        spin.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+        rotor.add(spin, forKey: "spin")
     }
 }
 
@@ -150,7 +224,8 @@ struct FanCard: View {
                 }
             }
 
-            FanChart(fans: fans, seconds: 300, compact: true)
+            Sparkline(series: fans.map { SparkSeries(points: store.history(for: $0.id, last: 310), color: $0.color) },
+                      window: 300)
                 .frame(height: 54)
         }
         .padding(16)

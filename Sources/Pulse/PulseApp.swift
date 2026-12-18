@@ -18,6 +18,7 @@ struct PulseApp: App {
         Window("Pulse", id: "main") {
             ContentView()
                 .environment(delegate.model)
+                .environment(\.sampleInterval, delegate.model.settings.updateInterval)
         }
         .defaultSize(width: 1120, height: 760)
         .commands {
@@ -32,6 +33,7 @@ struct PulseApp: App {
         MenuBarExtra {
             MenuBarPanel()
                 .environment(delegate.model)
+                .environment(\.sampleInterval, delegate.model.settings.updateInterval)
         } label: {
             MenuBarLabel()
                 .environment(delegate.model)
@@ -144,6 +146,28 @@ enum WindowCapture {
             return
         }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        // cacheDisplay skips plain Core Animation layers (charts, fan rotor):
+        // draw those on top from their current on-screen state.
+        if let context = NSGraphicsContext(bitmapImageRep: bitmap) {
+            let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+            for chart in view.descendants(of: SparkLayerView.self) + view.descendants(of: RotorView.self) {
+                guard let layer = chart.layer else { continue }
+                // Window coordinates: bottom-left origin, like the bitmap.
+                let frame = chart.convert(chart.bounds, to: nil)
+                let cg = context.cgContext
+                cg.saveGState()
+                cg.scaleBy(x: scale, y: scale)
+                cg.translateBy(x: frame.minX, y: frame.minY)
+                (layer.presentation() ?? layer).render(in: cg)
+                cg.restoreGState()
+            }
+        }
         try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
+
+extension NSView {
+    func descendants<T: NSView>(of type: T.Type) -> [T] {
+        subviews.flatMap { ($0 as? T).map { [$0] } ?? [] } + subviews.flatMap { $0.descendants(of: type) }
     }
 }

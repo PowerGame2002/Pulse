@@ -58,7 +58,8 @@ struct SnapshotView: View {
             Text(reading.title).padding(.leading, CGFloat(indent * 16)).foregroundStyle(.white.opacity(0.85))
             Spacer()
             Sparkline(points: store.history(for: reading.id, last: 180),
-                      color: colored ? level.color : .blue, domain: reading.unit == .percent ? 0...100 : nil)
+                      color: colored ? level.color : .blue, domain: reading.unit == .percent ? 0...100 : nil,
+                      window: 180, animated: false)
                 .frame(width: 90, height: 14)
             Text(settings.formatter.string(reading.value, unit: reading.unit))
                 .monospacedDigit()

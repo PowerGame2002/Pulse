@@ -166,8 +166,8 @@ struct DeviceCard: View {
 
             if let metric = summary.chartMetric {
                 VStack(alignment: .leading, spacing: 4) {
-                    Sparkline(points: model.store.history(for: metric.id, last: 300),
-                              color: accent, domain: metric.unit == .percent ? 0...100 : nil)
+                    Sparkline(points: model.store.history(for: metric.id, last: 310),
+                              color: accent, domain: metric.unit == .percent ? 0...100 : nil, window: 300)
                         .frame(height: 54)
                     if metric.id != summary.primary?.id {
                         Text("\(metric.title) · \(formatter.string(metric.value, unit: metric.unit))")

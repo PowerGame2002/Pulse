@@ -98,9 +98,9 @@ struct MenuBarPanel: View {
                     }
                     Spacer(minLength: 8)
                     if let metric = summary.chartMetric {
-                        Sparkline(points: store.history(for: metric.id, last: 120),
+                        Sparkline(points: store.history(for: metric.id, last: 130),
                                   color: Palette.accent(for: device.category),
-                                  domain: metric.unit == .percent ? 0...100 : nil)
+                                  domain: metric.unit == .percent ? 0...100 : nil, window: 120)
                             .frame(width: 70, height: 22)
                     }
                 }

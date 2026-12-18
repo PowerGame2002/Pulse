@@ -192,9 +192,9 @@ struct SensorsView: View {
             statText(stats.min, unit: reading.unit)
             statText(stats.max, unit: reading.unit)
             statText(stats.average, unit: reading.unit)
-            Sparkline(points: model.store.history(for: reading.id, last: 180),
+            Sparkline(points: model.store.history(for: reading.id, last: 190),
                       color: reading.unit == .celsius ? level.color : .accentColor,
-                      domain: reading.unit == .percent ? 0...100 : nil)
+                      domain: reading.unit == .percent ? 0...100 : nil, window: 180)
                 .frame(width: Column.history - 20, height: settings.compactRows ? 14 : 18)
                 .frame(width: Column.history)
         }
