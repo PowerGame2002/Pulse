@@ -32,7 +32,7 @@ public struct FanControlConfig: Codable, Equatable, Sendable {
     /// slows down gradually (easier on the bearings, and quieter).
     public var rampRPMPerSecond: Double
 
-    public init(fans: [Fan] = [], quietTemperature: Double = 55, fullTemperature: Double = 88,
+    public init(fans: [Fan] = [], quietTemperature: Double = 70, fullTemperature: Double = 95,
                 rampRPMPerSecond: Double = 100) {
         self.fans = fans
         self.quietTemperature = quietTemperature
@@ -47,8 +47,8 @@ public struct FanControlConfig: Codable, Equatable, Sendable {
     /// Brings user-edited or stale values into a safe range.
     public func sanitized() -> FanControlConfig {
         var copy = self
-        copy.quietTemperature = quietTemperature.clamped(30, 80)
-        copy.fullTemperature = fullTemperature.clamped(copy.quietTemperature + 5, 95)
+        copy.quietTemperature = quietTemperature.clamped(30, 90)
+        copy.fullTemperature = fullTemperature.clamped(copy.quietTemperature + 5, 100)
         copy.rampRPMPerSecond = rampRPMPerSecond.clamped(20, 1000)
         copy.fans = Array(fans.prefix(8))
         return copy
@@ -119,9 +119,12 @@ public struct FanController: Sendable {
 
     /// Above this every controlled fan goes to full speed at once,
     /// whatever the config says.
-    public static let overheatTemperature = 95.0
+    /// Measured on a MacBookPro11,3 (2026-12-19): the filtered die reading
+    /// sits at 85-88 °C at light load while single cores spike to 96 °C, and
+    /// the Core i7-4870HQ throttles at 100 °C, so the guard acts at 98.
+    public static let overheatTemperature = 98.0
     /// ...and it hands back to the config only below this.
-    public static let overheatRelease = 88.0
+    public static let overheatRelease = 90.0
 
     /// The target currently commanded per fan (nil: the Mac controls it).
     public private(set) var targets: [Double?] = []

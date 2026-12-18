@@ -33,8 +33,13 @@ guard fanCount > 0 else {
 // Apple silicon has a mode key per fan; Intel Macs have one bitmask, FS!.
 let perFanMode = smc.read("F0Md") != nil
 let hasTestMode = smc.read("Ftst") != nil
-let temperatureKeys = ["TC0P", "TC0E", "TC0F", "TC0D", "TC0H", "TCXC", "TG0P", "TG0D", "TG0H"]
-    .filter { smc.read($0) != nil }
+// The filtered die readings (TC0E/TC0F) are what Apple's own control
+// follows: the per-core and PECI values jump 20 °C within a second, which
+// would make the fans hunt. Raw ones only when no filtered key exists.
+let filteredKeys = ["TC0E", "TC0F", "TG0D", "TG0P"].filter { smc.read($0) != nil }
+let temperatureKeys = filteredKeys.contains { $0.hasPrefix("TC") }
+    ? filteredKeys
+    : (["TC0D", "TC0H", "TCXC", "TC0P"].filter { smc.read($0) != nil } + filteredKeys)
 
 func limits() -> [FanController.Limits] {
     (0..<fanCount).map { index in

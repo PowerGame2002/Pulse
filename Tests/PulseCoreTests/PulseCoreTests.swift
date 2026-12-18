@@ -427,10 +427,10 @@ struct FanControlTests {
         var controller = FanController()
         let config = FanControlConfig(fans: [.init(mode: .manual, manualRPM: 2000)], rampRPMPerSecond: 50)
         _ = controller.step(config: config, temperature: 60, limits: limits, current: [2000, 2000], elapsed: 1)
-        let hot = controller.step(config: config, temperature: 96, limits: limits, current: [2000, 2000], elapsed: 1)
+        let hot = controller.step(config: config, temperature: 99, limits: limits, current: [2000, 2000], elapsed: 1)
         #expect(controller.overheat)
         #expect(hot[0] == 2600)
-        _ = controller.step(config: config, temperature: 90, limits: limits, current: [2600, 2000], elapsed: 1)
+        _ = controller.step(config: config, temperature: 93, limits: limits, current: [2600, 2000], elapsed: 1)
         #expect(controller.overheat)
         _ = controller.step(config: config, temperature: 80, limits: limits, current: [3200, 2000], elapsed: 1)
         #expect(!controller.overheat)
@@ -443,7 +443,7 @@ struct FanControlTests {
         #expect(decoded == config)
         let safe = config.sanitized()
         #expect(safe.quietTemperature == 30)
-        #expect(safe.fullTemperature == 95)
+        #expect(safe.fullTemperature == 100)
         #expect(safe.rampRPMPerSecond == 20)
     }
 }

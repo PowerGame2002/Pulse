@@ -313,13 +313,13 @@ struct FanControlSection: View {
             HStack(spacing: 24) {
                 Stepper(value: Binding(get: { control.config.quietTemperature },
                                        set: { control.config.quietTemperature = $0; control.scheduleSave() }),
-                        in: 30...80, step: 1) {
+                        in: 30...90, step: 1) {
                     Text(L10n.pick("Csendes eddig: ", "Quiet up to: ") + "\(Int(control.config.quietTemperature)) °C")
                         .monospacedDigit()
                 }
                 Stepper(value: Binding(get: { control.config.fullTemperature },
                                        set: { control.config.fullTemperature = $0; control.scheduleSave() }),
-                        in: (control.config.quietTemperature + 5)...95, step: 1) {
+                        in: (control.config.quietTemperature + 5)...100, step: 1) {
                     Text(L10n.pick("Teljes fordulat: ", "Full speed at: ") + "\(Int(control.config.fullTemperature)) °C")
                         .monospacedDigit()
                 }
@@ -333,8 +333,8 @@ struct FanControlSection: View {
                 Text("\(Int(control.config.rampRPMPerSecond)) RPM/s").monospacedDigit().foregroundStyle(.secondary)
             }
             Text(L10n.pick(
-                "A fordulatszám fokozatosan változik, nem ugrik. Ha a processzor vagy a videókártya eléri a 95 °C-ot, a Pulse minden általa vezérelt ventilátort teljes fordulatra kapcsol, amíg vissza nem hűl 88 °C alá.",
-                "Speeds change gradually. If the CPU or GPU reaches 95 °C, every fan Pulse controls goes to full speed until it cools below 88 °C."))
+                "A fordulatszám fokozatosan változik, nem ugrik. A görbe a processzor és a videókártya simított hőmérsékletét követi (ezt használja a Mac is). Ha ez eléri a 98 °C-ot, a Pulse minden általa vezérelt ventilátort teljes fordulatra kapcsol, amíg vissza nem hűl 90 °C alá.",
+                "Speeds change gradually. The curve follows the filtered CPU and GPU temperature (as the Mac does). At 98 °C every fan Pulse controls goes to full speed until it cools below 90 °C."))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
