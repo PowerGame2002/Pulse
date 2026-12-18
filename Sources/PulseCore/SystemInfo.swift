@@ -34,11 +34,20 @@ public enum SystemInfo {
     }
 
     public static var cpuName: String {
-        string("machdep.cpu.brand_string")?
+        cleanCPUName(string("machdep.cpu.brand_string") ?? "CPU")
+    }
+
+    /// "Intel(R) Core(TM) i7-4870HQ CPU @ 2.50GHz" → "Intel Core i7-4870HQ".
+    /// The clock is shown separately, so it is dropped from the name.
+    public static func cleanCPUName(_ raw: String) -> String {
+        var name = raw
+        if let at = name.range(of: " @ ") { name = String(name[..<at.lowerBound]) }
+        if name.hasSuffix(" CPU") { name = String(name.dropLast(4)) }
+        return name
             .replacingOccurrences(of: "(R)", with: "")
             .replacingOccurrences(of: "(TM)", with: "")
             .replacingOccurrences(of: "  ", with: " ")
-            .trimmingCharacters(in: .whitespaces) ?? "CPU"
+            .trimmingCharacters(in: .whitespaces)
     }
 
     public static var modelIdentifier: String { string("hw.model") ?? "Mac" }

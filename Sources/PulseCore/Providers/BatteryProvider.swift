@@ -138,7 +138,7 @@ public final class BatteryProvider: SensorProvider {
         if let condition = cachedCondition.value { detail += " · \(condition)" }
         builder.add(Device(id: id, name: "Battery", category: .battery, detail: detail))
 
-        builder.add(Reading(deviceID: id, key: "charge", name: "Charge Level", kind: .load, unit: .percent,
+        builder.add(Reading(deviceID: id, key: "charge", name: "Charge Level", kind: .battery, unit: .percent,
                             value: state.chargePercent, order: 0))
         if let health = state.healthPercent {
             builder.add(Reading(deviceID: id, key: "health", name: "Health", kind: .battery, unit: .percent,
