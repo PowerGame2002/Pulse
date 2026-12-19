@@ -29,7 +29,7 @@ struct DetailChart: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(reading?.title ?? readingID).font(.title3.weight(.semibold))
-                    Text(L10n.pick("utolsó 5 perc", "last 5 minutes")).font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.t(.lastMinutes)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 figure(L10n.t(.now), reading.map { formatter.string($0.value, unit: unit) })

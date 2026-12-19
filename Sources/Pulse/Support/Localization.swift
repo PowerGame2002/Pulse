@@ -54,7 +54,7 @@ enum L10n {
         // Columns
         case columnSensor, columnValue, columnMin, columnMax, columnAverage, columnHistory
         // Actions
-        case search, snapshot, startLogging, stopLogging, resetStats, expandAll, collapseAll
+        case search, snapshot, startLogging, stopLogging, resetStats
         case addFavorite, removeFavorite, showInMenuBar, hideFromMenuBar, hideSensor, showHidden
         case openPulse, quit, openReport, revealInFinder, copyAsText, close
         // Overview
@@ -86,13 +86,13 @@ enum L10n {
         .columnSensor: "Sensor", .columnValue: "Value", .columnMin: "Min", .columnMax: "Max",
         .columnAverage: "Average", .columnHistory: "History",
         .search: "Search sensors", .snapshot: "Snapshot", .startLogging: "Start CSV Log",
-        .stopLogging: "Stop CSV Log", .resetStats: "Reset Min/Max", .expandAll: "Expand All",
-        .collapseAll: "Collapse All", .addFavorite: "Add to Favorites", .removeFavorite: "Remove from Favorites",
+        .stopLogging: "Stop CSV Log", .resetStats: "Reset Min/Max",
+        .addFavorite: "Add to Favorites", .removeFavorite: "Remove from Favorites",
         .showInMenuBar: "Show in Menu Bar", .hideFromMenuBar: "Remove from Menu Bar", .hideSensor: "Hide Sensor",
         .showHidden: "Show Hidden Sensors", .openPulse: "Open Pulse", .quit: "Quit Pulse",
         .openReport: "Open Report", .revealInFinder: "Show in Finder", .copyAsText: "Copy as Text",
         .close: "Close",
-        .now: "Now", .minimum: "Min", .maximum: "Max", .average: "Avg", .lastMinutes: "last 15 minutes",
+        .now: "Now", .minimum: "Min", .maximum: "Max", .average: "Avg", .lastMinutes: "last 5 minutes",
         .noData: "No data", .waitingForData: "Reading sensors…",
         .crashWatchIntro: "Pulse keeps the last ten minutes of key values on disk. After a kernel panic or a sudden shutdown, you can see what the Mac was doing right before.",
         .noIncidents: "No crashes or panics in the last 30 days.", .kernelPanic: "Kernel panic",
@@ -134,13 +134,13 @@ enum L10n {
         .columnSensor: "Szenzor", .columnValue: "Érték", .columnMin: "Min", .columnMax: "Max",
         .columnAverage: "Átlag", .columnHistory: "Előzmény",
         .search: "Szenzor keresése", .snapshot: "Képmentés", .startLogging: "CSV napló indítása",
-        .stopLogging: "CSV napló leállítása", .resetStats: "Min/Max nullázása", .expandAll: "Mind kinyit",
-        .collapseAll: "Mind becsuk", .addFavorite: "Kedvencekhez", .removeFavorite: "Törlés a kedvencekből",
+        .stopLogging: "CSV napló leállítása", .resetStats: "Min/Max nullázása",
+        .addFavorite: "Kedvencekhez", .removeFavorite: "Törlés a kedvencekből",
         .showInMenuBar: "Megjelenítés a menüsorban", .hideFromMenuBar: "Eltávolítás a menüsorból",
         .hideSensor: "Szenzor elrejtése", .showHidden: "Rejtett szenzorok mutatása", .openPulse: "Pulse megnyitása",
         .quit: "Kilépés", .openReport: "Jelentés megnyitása", .revealInFinder: "Megjelenítés a Finderben",
         .copyAsText: "Másolás szövegként", .close: "Bezárás",
-        .now: "Most", .minimum: "Min", .maximum: "Max", .average: "Átlag", .lastMinutes: "utolsó 15 perc",
+        .now: "Most", .minimum: "Min", .maximum: "Max", .average: "Átlag", .lastMinutes: "utolsó 5 perc",
         .noData: "Nincs adat", .waitingForData: "Szenzorok olvasása…",
         .crashWatchIntro: "A Pulse a fontos értékek utolsó tíz percét folyamatosan a lemezre menti. Kernelpánik vagy hirtelen leállás után így látod, mit csinált a gép közvetlenül előtte.",
         .noIncidents: "Az elmúlt 30 napban nem volt összeomlás vagy kernelpánik.", .kernelPanic: "Kernelpánik",

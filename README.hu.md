@@ -2,11 +2,30 @@
   <a href="README.md">🇬🇧 English</a> · <b>Magyar</b>
 </p>
 
-# Pulse
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="Pulse">
+</p>
+
+<h1 align="center">Pulse</h1>
 
 Kifejezetten macOS-re készült hardverfigyelő. Natív SwiftUI, Apple silicon és Intel,
 driverek és adatgyűjtés nélkül. A figyeléshez nem kell rendszergazdai jog; csak a
 választható ventilátor-vezérlés telepít egy kis segédprogramot a jelszavaddal.
+
+<p align="center">
+  <img src="docs/overview.png" alt="Áttekintés">
+</p>
+
+## Képernyőképek
+
+| Hőtérkép | Szenzorok a nagy grafikonnal |
+|---|---|
+| <img src="docs/heatmap.png" alt="Hőtérkép"> | <img src="docs/sensors.png" alt="Szenzorok a nagy grafikonnal"> |
+
+<p align="center">
+  <img src="docs/menubar.png" width="420" alt="Menüsor-csempék"><br>
+  <sub>Menüsor-csempék</sub>
+</p>
 
 ## Funkciók
 

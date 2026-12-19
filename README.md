@@ -2,11 +2,30 @@
   <b>English</b> · <a href="README.hu.md">🇭🇺 Magyar</a>
 </p>
 
-# Pulse
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="Pulse">
+</p>
+
+<h1 align="center">Pulse</h1>
 
 A hardware monitor made only for macOS. Native SwiftUI, Apple silicon and Intel,
 no drivers, no telemetry. Monitoring needs no root; only the optional fan control
 installs a small helper with your password.
+
+<p align="center">
+  <img src="docs/overview.png" alt="Overview">
+</p>
+
+## Screenshots
+
+| Heat map | Sensors with the large chart |
+|---|---|
+| <img src="docs/heatmap.png" alt="Heat map"> | <img src="docs/sensors.png" alt="Sensors with the large chart"> |
+
+<p align="center">
+  <img src="docs/menubar.png" width="420" alt="Menu bar tiles"><br>
+  <sub>Menu bar tiles</sub>
+</p>
 
 ## Features
 
