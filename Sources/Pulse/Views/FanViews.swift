@@ -371,13 +371,19 @@ struct FanDetailView: View {
         let store = model.store
         let formatter = model.settings.formatter
         let fans = FanInfo.all(in: store, deviceID: deviceID)
+        // The sheet grows with the control section: scroll instead of
+        // running past the window's top and bottom edge.
+        VStack(spacing: 0) {
+        HStack {
+            Label(L10n.t(.fansTitle), systemImage: DeviceCategory.fans.symbol)
+                .font(.title2.weight(.semibold))
+            Spacer()
+            Button(L10n.t(.close)) { dismiss() }.keyboardShortcut(.cancelAction)
+        }
+        .padding([.horizontal, .top], 24)
+        .padding(.bottom, 12)
+        ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Label(L10n.t(.fansTitle), systemImage: DeviceCategory.fans.symbol)
-                    .font(.title2.weight(.semibold))
-                Spacer()
-                Button(L10n.t(.close)) { dismiss() }.keyboardShortcut(.cancelAction)
-            }
 
             FanChart(fans: fans)
                 .frame(height: 260)
@@ -416,8 +422,10 @@ struct FanDetailView: View {
 
             FanControlSection(fans: fans)
         }
-        .padding(24)
-        .frame(minWidth: 680, minHeight: 500)
+        .padding([.horizontal, .bottom], 24)
+        }
+        }
+        .frame(minWidth: 680, idealWidth: 760, minHeight: 420, idealHeight: 900)
     }
 
     private func row(_ title: String, _ value: String) -> some View {

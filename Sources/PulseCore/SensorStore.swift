@@ -24,10 +24,13 @@ public final class SensorStore {
         for device in sample.devices where deviceOrder[device.id] == nil {
             deviceOrder[device.id] = deviceOrder.count
         }
-        devices = sample.devices.sorted { lhs, rhs in
+        let sorted = sample.devices.sorted { lhs, rhs in
             if lhs.category != rhs.category { return lhs.category < rhs.category }
             return (deviceOrder[lhs.id] ?? 0) < (deviceOrder[rhs.id] ?? 0)
         }
+        // Assigning an equal array still notifies every observer (the
+        // sidebar list among them): only publish a real change.
+        if sorted != devices { devices = sorted }
         var latest: [String: Reading] = [:]
         latest.reserveCapacity(sample.readings.count)
         for reading in sample.readings {

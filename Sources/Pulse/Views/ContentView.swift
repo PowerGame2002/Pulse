@@ -64,17 +64,7 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         } detail: {
-            Group {
-                switch page {
-                case .overview: OverviewView()
-                case .sensors: SensorsView(search: $search, collapsedDevices: $collapsedDevices)
-                case .processes: ProcessesView()
-                case .battery: BatteryHealthView()
-                case .crashWatch: CrashWatchView()
-                }
-            }
-            .navigationTitle(page.title)
-            .navigationSubtitle(subtitle)
+            PageHost(page: page, search: $search, collapsedDevices: $collapsedDevices)
         }
         .searchable(text: $search, placement: .toolbar, prompt: L10n.t(.search))
         .onChange(of: search) { _, newValue in
@@ -98,11 +88,6 @@ struct ContentView: View {
                 page = requested
             }
         }
-    }
-
-    private var subtitle: String {
-        guard let update = model.store.lastUpdate else { return "" }
-        return update.formatted(date: .omitted, time: .standard)
     }
 
     @ToolbarContentBuilder
@@ -142,5 +127,33 @@ struct ContentView: View {
         } else {
             model.show(L10n.t(.snapshotFailed), isError: true)
         }
+    }
+}
+
+/// The detail column. It alone reads the per-second timestamp, so the
+/// split view, sidebar and toolbar are not rebuilt on every sample.
+private struct PageHost: View {
+    @Environment(AppModel.self) private var model
+    let page: Page
+    @Binding var search: String
+    @Binding var collapsedDevices: Set<String>
+
+    var body: some View {
+        Group {
+            switch page {
+            case .overview: OverviewView()
+            case .sensors: SensorsView(search: $search, collapsedDevices: $collapsedDevices)
+            case .processes: ProcessesView()
+            case .battery: BatteryHealthView()
+            case .crashWatch: CrashWatchView()
+            }
+        }
+        .navigationTitle(page.title)
+        .navigationSubtitle(subtitle)
+    }
+
+    private var subtitle: String {
+        guard let update = model.store.lastUpdate else { return "" }
+        return update.formatted(date: .omitted, time: .standard)
     }
 }
