@@ -15,7 +15,13 @@ final class FanControlModel {
     var error: String?
     private var saveTask: Task<Void, Never>?
 
+    /// Cheap on purpose: SwiftUI may build this every time the parent
+    /// view is rebuilt. The file reads happen in `load()`, from `.task`.
     init() {
+        config = FanControlConfig()
+    }
+
+    func load() {
         config = FanControlFiles.loadConfig() ?? FanControlConfig()
         refresh()
         checkHelperVersion()
@@ -219,6 +225,7 @@ struct FanControlSection: View {
             }
         }
         .task {
+            control.load()
             while !Task.isCancelled {
                 control.refresh()
                 try? await Task.sleep(for: .seconds(1))

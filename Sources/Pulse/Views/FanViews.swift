@@ -423,6 +423,8 @@ struct FanDetailView: View {
             FanControlSection(fans: fans)
         }
         .padding([.horizontal, .bottom], 24)
+        // Room for the chart's top "max" label inside the scroll view.
+        .padding(.top, 14)
         }
         }
         .frame(minWidth: 680, idealWidth: 760, minHeight: 420, idealHeight: 900)

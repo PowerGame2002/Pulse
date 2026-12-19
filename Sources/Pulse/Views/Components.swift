@@ -367,3 +367,4 @@ struct ToastView: View {
             .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
     }
 }
+
