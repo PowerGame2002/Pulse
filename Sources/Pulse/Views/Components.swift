@@ -162,102 +162,181 @@ private struct SparkLayer: NSViewRepresentable {
     }
 }
 
+/// Draws the line itself, frame by frame, on Core Animation shape layers.
+///
+/// The chart runs one sample interval behind real time: between two samples
+/// the newest segment grows from the last value toward the next one, the
+/// whole line glides left continuously, and the vertical range eases toward
+/// its target every frame, so nothing ever jumps. It redraws at up to 30 fps
+/// and only while its window is visible.
 final class SparkLayerView: NSView {
-    private let strip = CALayer()
+    private struct State {
+        var series: [SparkSeries]
+        var domain: ClosedRange<Double>?
+        var window: TimeInterval
+        var interval: TimeInterval
+        var fill: Bool
+    }
+
     private var strokes: [CAShapeLayer] = []
-    private var fills: [CAGradientLayer] = []
-    private var lastNewest: Date?
-    private var eased: ClosedRange<Double>?
-    private var pending: (series: [SparkSeries], domain: ClosedRange<Double>?, window: TimeInterval,
-                          interval: TimeInterval, fill: Bool)?
+    // Plain translucent fills: a gradient through a mask layer means an
+    // offscreen pass per frame, which costs real CPU on Intel Macs.
+    private var fills: [CAShapeLayer] = []
+    private var state: State?
+    private var range: ClosedRange<Double>?
+    private var lastFrame: CFTimeInterval = 0
+    private var occlusionObserver: NSObjectProtocol?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = true
-        layer?.addSublayer(strip)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override func layout() {
-        super.layout()
-        if let pending { redraw(pending, restartSlide: false) }
+    isolated deinit {
+        FrameClock.shared.unsubscribe(self)
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
+
+    override var isFlipped: Bool { false }
 
     func update(series: [SparkSeries], domain: ClosedRange<Double>?, window: TimeInterval,
                 interval: TimeInterval, fill: Bool) {
-        let newest = series.compactMap(\.points.last?.time).max()
-        let fresh = newest != lastNewest
-        lastNewest = newest
-        pending = (series, domain, window, interval, fill)
-        redraw(pending!, restartSlide: fresh)
+        state = State(series: series, domain: domain, window: window, interval: interval, fill: fill)
+        if !FrameClock.shared.isSubscribed(self) { drawFrame() }
     }
 
-    private func redraw(_ state: (series: [SparkSeries], domain: ClosedRange<Double>?, window: TimeInterval,
-                                  interval: TimeInterval, fill: Bool), restartSlide: Bool) {
-        let size = bounds.size
-        guard size.width > 0, size.height > 0 else { return }
-        let lead = size.width * state.interval / state.window
-        // Ease the vertical range halfway toward its target on each sample.
-        let target = state.domain ?? Sparkline.autoDomain(
-            state.series, from: (lastNewest ?? Date()).addingTimeInterval(-state.window))
-        if restartSlide, let current = eased {
-            eased = (current.lowerBound + (target.lowerBound - current.lowerBound) * 0.5)...(current.upperBound + (target.upperBound - current.upperBound) * 0.5)
-        } else if eased == nil || state.domain != nil {
-            eased = target
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver = nil
+        guard let window else {
+            stopLink()
+            return
         }
-        let geometry = SparkGeometry(series: state.series, domain: state.domain, window: state.window, lead: lead,
-                                     size: size, flipped: false, range: eased)
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncLink() }
+        }
+        syncLink()
+    }
+
+    override func layout() {
+        super.layout()
+        drawFrame()
+    }
+
+    private func syncLink() {
+        let visible = window?.occlusionState.contains(.visible) ?? false
+        if visible {
+            FrameClock.shared.subscribe(self) { [weak self] in self?.drawFrame() }
+        } else {
+            stopLink()
+        }
+    }
+
+    private func stopLink() {
+        FrameClock.shared.unsubscribe(self)
+    }
+
+    private func drawFrame() {
+        guard let state, bounds.width > 0, bounds.height > 0 else { return }
+        let size = bounds.size
+        // One interval behind, so the next real point is always known.
+        let now = Date().addingTimeInterval(-state.interval)
+        let start = now.addingTimeInterval(-state.window)
+
+        // Values on screen (plus the point just off each edge).
+        var visibleValues: [Double] = []
+        var clipped: [[HistoryPoint]] = []
+        for line in state.series {
+            var points: [HistoryPoint] = []
+            let all = line.points
+            for (index, point) in all.enumerated() {
+                if point.time < start, index + 1 < all.count, all[index + 1].time < start { continue }
+                if point.time > now {
+                    // The growing tip: interpolate toward the next sample.
+                    if let previous = points.last, point.time > previous.time {
+                        let share = now.timeIntervalSince(previous.time) / point.time.timeIntervalSince(previous.time)
+                        let value = previous.value + (point.value - previous.value) * min(max(share, 0), 1)
+                        points.append(HistoryPoint(time: now, value: value))
+                    }
+                    break
+                }
+                points.append(point)
+            }
+            clipped.append(points)
+            visibleValues += points.map(\.value)
+        }
+
+        // Ease the vertical range toward its target, frame-rate independent.
+        let target: ClosedRange<Double> = state.domain ?? {
+            let low = visibleValues.min() ?? 0
+            let high = visibleValues.max() ?? 1
+            let padding = max((high - low) * 0.15, 0.5)
+            return max(0, low - padding)...(high + padding)
+        }()
+        let timestamp = CACurrentMediaTime()
+        let elapsed = lastFrame == 0 ? 1 : min(timestamp - lastFrame, 1)
+        lastFrame = timestamp
+        if let current = range, state.domain == nil {
+            let k = 1 - exp(-elapsed / 0.6)
+            range = (current.lowerBound + (target.lowerBound - current.lowerBound) * k)...(current.upperBound + (target.upperBound - current.upperBound) * k)
+        } else {
+            range = target
+        }
+        let shown = range ?? target
+        let span = max(shown.upperBound - shown.lowerBound, .ulpOfOne)
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let scale = window?.backingScaleFactor ?? 2
-        strip.frame = CGRect(x: 0, y: 0, width: size.width + lead, height: size.height)
         while strokes.count < state.series.count {
-            let gradient = CAGradientLayer()
-            let mask = CAShapeLayer()
-            gradient.mask = mask
+            let area = CAShapeLayer()
+            area.strokeColor = nil
             let stroke = CAShapeLayer()
             stroke.fillColor = nil
             stroke.lineWidth = 1.5
             stroke.lineCap = .round
             stroke.lineJoin = .round
-            strip.addSublayer(gradient)
-            strip.addSublayer(stroke)
-            fills.append(gradient)
+            layer?.addSublayer(area)
+            layer?.addSublayer(stroke)
+            fills.append(area)
             strokes.append(stroke)
         }
-        for (index, layer) in strokes.enumerated() {
-            let visible = index < state.series.count
-            layer.isHidden = !visible
+        for (index, stroke) in strokes.enumerated() {
+            let visible = index < state.series.count && clipped[index].count >= 2
+            stroke.isHidden = !visible
             fills[index].isHidden = !(visible && state.fill)
             guard visible else { continue }
+            let positions = clipped[index].map { point -> CGPoint in
+                let x = size.width - CGFloat(now.timeIntervalSince(point.time) / state.window) * size.width
+                let value = min(max(point.value, shown.lowerBound), shown.upperBound)
+                let y = CGFloat((value - shown.lowerBound) / span) * (size.height - 2) + 1
+                return CGPoint(x: x, y: y)
+            }
+            let line = Path.monotone(through: positions)
             let color = NSColor(state.series[index].color)
-            layer.contentsScale = scale
-            layer.strokeColor = color.cgColor
-            layer.path = geometry.lines[index]
-            let gradient = fills[index]
-            gradient.frame = strip.bounds
-            gradient.colors = [color.withAlphaComponent(0.02).cgColor, color.withAlphaComponent(0.35).cgColor]
-            gradient.startPoint = CGPoint(x: 0.5, y: 0)
-            gradient.endPoint = CGPoint(x: 0.5, y: 1)
-            (gradient.mask as? CAShapeLayer)?.frame = strip.bounds
-            (gradient.mask as? CAShapeLayer)?.path = geometry.areas[index]
+            stroke.frame = bounds
+            stroke.contentsScale = scale
+            stroke.strokeColor = color.cgColor
+            stroke.path = line.cgPath
+            if state.fill {
+                var area = line
+                area.addLine(to: CGPoint(x: positions.last!.x, y: 0))
+                area.addLine(to: CGPoint(x: positions.first!.x, y: 0))
+                area.closeSubpath()
+                let fill = fills[index]
+                fill.frame = bounds
+                fill.contentsScale = scale
+                fill.fillColor = color.withAlphaComponent(0.16).cgColor
+                fill.path = area.cgPath
+            }
         }
         CATransaction.commit()
-
-        guard restartSlide else { return }
-        strip.removeAnimation(forKey: "slide")
-        let slide = CABasicAnimation(keyPath: "transform.translation.x")
-        slide.fromValue = 0
-        slide.toValue = -lead
-        slide.duration = state.interval
-        slide.fillMode = .forwards
-        slide.isRemovedOnCompletion = false
-        // The strip moves a pixel or two per second: a low frame rate is
-        // just as smooth and keeps the cost of many live charts small.
-        slide.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 20, preferred: 15)
-        strip.add(slide, forKey: "slide")
     }
 }
 
@@ -346,6 +425,7 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
+
     func card(highlighted: Bool = false) -> some View {
         modifier(CardBackground(highlighted: highlighted))
     }
@@ -368,3 +448,199 @@ struct ToastView: View {
     }
 }
 
+
+/// A live reading as text: always the real measured value, in fixed-width
+/// digits so it never shifts sideways, with a short cross-fade when it
+/// changes instead of a hard cut.
+///
+/// Given a reading, it follows that sensor's live passes (several a
+/// second): each number changes the moment its own value does, not all
+/// together once a second. Drawn on a Core Animation text layer, so neither
+/// the updates nor the fade rebuild any SwiftUI views.
+struct LiveNumber: View {
+    enum Style {
+        case large, body, callout
+
+        var font: NSFont {
+            switch self {
+            case .large:
+                let base = NSFont.monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
+                return NSFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: 30) ?? base
+            case .body:
+                return .monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold)
+            case .callout:
+                return .monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .medium)
+            }
+        }
+    }
+
+    let text: String
+    var style: Style = .callout
+    /// The reading to follow live, and how to format its values.
+    var live: (id: String, format: (Double) -> String)?
+    @Environment(AppModel.self) private var model
+
+    init(text: String, style: Style = .callout) {
+        self.text = text
+        self.style = style
+    }
+
+    init(_ reading: Reading, formatter: ValueFormatter, style: Style = .callout) {
+        self.text = formatter.string(reading.value, unit: reading.unit)
+        self.style = style
+        let unit = reading.unit
+        self.live = (reading.id, { formatter.string($0, unit: unit) })
+    }
+
+    init(id: String, value: Double, style: Style = .callout, format: @escaping (Double) -> String) {
+        self.text = format(value)
+        self.style = style
+        self.live = (id, format)
+    }
+
+    var body: some View {
+        let font = style.font
+        LiveNumberLabel(text: text, font: font, store: model.store, live: live)
+            .alignmentGuide(.firstTextBaseline) { _ in font.ascender }
+            .alignmentGuide(.lastTextBaseline) { _ in font.ascender }
+    }
+}
+
+private struct LiveNumberLabel: NSViewRepresentable {
+    let text: String
+    let font: NSFont
+    let store: SensorStore
+    let live: (id: String, format: (Double) -> String)?
+
+    func makeNSView(context: Context) -> LiveNumberView { LiveNumberView() }
+
+    func updateNSView(_ view: LiveNumberView, context: Context) {
+        view.show(text, font: font)
+        view.follow(live, in: store)
+    }
+
+    static func dismantleNSView(_ view: LiveNumberView, coordinator: ()) {
+        view.follow(nil, in: nil)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: LiveNumberView, context: Context) -> CGSize? {
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        return CGSize(width: ceil(width), height: ceil(font.ascender - font.descender))
+    }
+}
+
+final class LiveNumberView: NSView {
+    private let label = CATextLayer()
+    private var text = ""
+    private var font = NSFont.systemFont(ofSize: 13)
+    private var followedID: String?
+    private weak var store: SensorStore?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        label.alignmentMode = .left
+        layer?.addSublayer(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Subscribes to a reading's live values (nil stops following).
+    func follow(_ live: (id: String, format: (Double) -> String)?, in store: SensorStore?) {
+        if let live, let store {
+            if live.id != followedID || store !== self.store {
+                self.store?.stopObservingLive(owner: self)
+            }
+            followedID = live.id
+            self.store = store
+            // Re-register every update: the format may have changed (units).
+            let format = live.format
+            store.observeLive(live.id, owner: self) { [weak self] value in
+                guard let self else { return }
+                self.show(format(value), font: self.font)
+            }
+        } else {
+            self.store?.stopObservingLive(owner: self)
+            followedID = nil
+            self.store = nil
+        }
+    }
+
+    func show(_ newText: String, font newFont: NSFont) {
+        guard newText != text || newFont != font else { return }
+        let fade = !text.isEmpty && newFont == font
+        text = newText
+        font = newFont
+        if fade {
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = 0.25
+            label.add(transition, forKey: "fade")
+        }
+        render()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        label.frame = bounds
+        label.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+        render()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        render()
+    }
+
+    private func render() {
+        var color = NSColor.labelColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.cgColor }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        label.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        CATransaction.commit()
+    }
+}
+
+/// One display link for every live chart and counting number, so they all
+/// change in the same frame: the window is composited once per frame, at
+/// 15 fps, instead of once for each view on its own schedule.
+@MainActor
+final class FrameClock: NSObject {
+    static let shared = FrameClock()
+    private var subscribers: [ObjectIdentifier: () -> Void] = [:]
+    private var link: CADisplayLink?
+
+    func subscribe(_ owner: AnyObject, _ handler: @escaping () -> Void) {
+        subscribers[ObjectIdentifier(owner)] = handler
+        startIfNeeded()
+    }
+
+    func unsubscribe(_ owner: AnyObject) {
+        subscribers[ObjectIdentifier(owner)] = nil
+        if subscribers.isEmpty {
+            link?.invalidate()
+            link = nil
+        }
+    }
+
+    func isSubscribed(_ owner: AnyObject) -> Bool { subscribers[ObjectIdentifier(owner)] != nil }
+
+    private func startIfNeeded() {
+        guard link == nil, let screen = NSScreen.main else { return }
+        let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for handler in Array(subscribers.values) { handler() }
+        CATransaction.commit()
+    }
+}

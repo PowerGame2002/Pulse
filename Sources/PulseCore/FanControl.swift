@@ -22,8 +22,18 @@ public struct FanControlConfig: Codable, Equatable, Sendable {
         }
     }
 
+    /// One-click presets; `.custom` uses the per-fan settings below.
+    public enum Profile: String, Codable, Sendable, CaseIterable {
+        case system, quiet, balanced, full, custom
+    }
+
     /// Indexed like the SMC fans (F0, F1...). Missing fans are `.system`.
     public var fans: [Fan]
+    public var profile: Profile = .custom
+    /// Pick the profile by power source instead of `profile`.
+    public var autoSwitch = false
+    public var acProfile: Profile = .balanced
+    public var batteryProfile: Profile = .quiet
     /// Auto mode: at or below this temperature the fan runs at its minimum...
     public var quietTemperature: Double
     /// ...and at or above this one at its maximum, linearly in between.
@@ -42,7 +52,57 @@ public struct FanControlConfig: Codable, Equatable, Sendable {
 
     public func fan(_ index: Int) -> Fan { index < fans.count ? fans[index] : Fan() }
 
+    /// The profile in force for the given power source.
+    public func activeProfile(onAC: Bool) -> Profile {
+        autoSwitch ? (onAC ? acProfile : batteryProfile) : profile
+    }
+
+    /// The per-fan settings the controller should follow, with the
+    /// profile applied.
+    public func resolved(onAC: Bool, fanCount: Int) -> FanControlConfig {
+        var copy = self
+        let all: (Fan) -> [Fan] = { fan in Array(repeating: fan, count: max(fanCount, fans.count)) }
+        switch activeProfile(onAC: onAC) {
+        case .custom:
+            return copy
+        case .system:
+            copy.fans = all(Fan(mode: .system))
+        case .quiet:
+            copy.fans = all(Fan(mode: .auto))
+            copy.quietTemperature = 80
+            copy.fullTemperature = 98
+            copy.rampRPMPerSecond = 60
+        case .balanced:
+            copy.fans = all(Fan(mode: .auto))
+            copy.quietTemperature = 70
+            copy.fullTemperature = 95
+            copy.rampRPMPerSecond = 100
+        case .full:
+            // Clamped to each fan's own maximum by the controller.
+            copy.fans = all(Fan(mode: .manual, manualRPM: 20_000))
+            copy.rampRPMPerSecond = 300
+        }
+        return copy
+    }
+
     public var controlsAnything: Bool { fans.contains { $0.mode != .system } }
+
+    // Tolerant decoding: configs written before profiles existed still load.
+    private enum CodingKeys: String, CodingKey {
+        case fans, profile, autoSwitch, acProfile, batteryProfile, quietTemperature, fullTemperature, rampRPMPerSecond
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fans = try c.decodeIfPresent([Fan].self, forKey: .fans) ?? []
+        profile = (try? c.decodeIfPresent(Profile.self, forKey: .profile)) ?? .custom
+        autoSwitch = (try? c.decodeIfPresent(Bool.self, forKey: .autoSwitch)) ?? false
+        acProfile = (try? c.decodeIfPresent(Profile.self, forKey: .acProfile)) ?? .balanced
+        batteryProfile = (try? c.decodeIfPresent(Profile.self, forKey: .batteryProfile)) ?? .quiet
+        quietTemperature = try c.decodeIfPresent(Double.self, forKey: .quietTemperature) ?? 70
+        fullTemperature = try c.decodeIfPresent(Double.self, forKey: .fullTemperature) ?? 95
+        rampRPMPerSecond = try c.decodeIfPresent(Double.self, forKey: .rampRPMPerSecond) ?? 100
+    }
 
     /// Brings user-edited or stale values into a safe range.
     public func sanitized() -> FanControlConfig {
@@ -97,12 +157,15 @@ public struct FanControlStatus: Codable, Equatable, Sendable {
     public var temperature: Double?
     /// True while the overheat guard has taken over.
     public var overheat: Bool
+    /// The power source the profile was picked for.
+    public var onAC: Bool?
 
-    public init(time: Date, targets: [Double?], temperature: Double?, overheat: Bool) {
+    public init(time: Date, targets: [Double?], temperature: Double?, overheat: Bool, onAC: Bool? = nil) {
         self.time = time
         self.targets = targets
         self.temperature = temperature
         self.overheat = overheat
+        self.onAC = onAC
     }
 }
 

@@ -10,12 +10,21 @@ public final class Sampler: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var providers: [SensorProvider] = []
     private var interval: TimeInterval
-    private let onSample: @Sendable (Sample) -> Void
+    /// Live passes per interval: the numbers on screen follow each sensor
+    /// several times a second, while charts, statistics and logs keep one
+    /// point per interval (every `livePasses`th pass is a full one).
+    private let livePasses: Int
+    private var passCount = 0
+    private let onSample: @Sendable (Sample, Bool) -> Void
 
-    public init(interval: TimeInterval = 1, onSample: @escaping @Sendable (Sample) -> Void) {
+    public init(interval: TimeInterval = 1, livePasses: Int = 4,
+                onSample: @escaping @Sendable (_ sample: Sample, _ full: Bool) -> Void) {
         self.interval = interval
+        self.livePasses = max(1, livePasses)
         self.onSample = onSample
     }
+
+    private var passInterval: TimeInterval { interval / Double(livePasses) }
 
     /// The default provider set for this Mac.
     public static func makeProviders() -> [SensorProvider] {
@@ -34,7 +43,7 @@ public final class Sampler: @unchecked Sendable {
             guard timer == nil else { return }
             providers = Self.makeProviders()
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(50))
+            timer.schedule(deadline: .now(), repeating: passInterval, leeway: .milliseconds(20))
             timer.setEventHandler { [weak self] in self?.tick() }
             self.timer = timer
             timer.resume()
@@ -51,7 +60,7 @@ public final class Sampler: @unchecked Sendable {
     public func setInterval(_ seconds: TimeInterval) {
         queue.async { [self] in
             interval = max(0.5, seconds)
-            timer?.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(50))
+            timer?.schedule(deadline: .now() + passInterval, repeating: passInterval, leeway: .milliseconds(20))
         }
     }
 
@@ -66,7 +75,9 @@ public final class Sampler: @unchecked Sendable {
     }
 
     private func tick() {
-        onSample(Self.pass(providers, at: Date()))
+        let full = passCount % livePasses == 0
+        passCount &+= 1
+        onSample(Self.pass(providers, at: Date()), full)
     }
 
     private static func pass(_ providers: [SensorProvider], at date: Date) -> Sample {

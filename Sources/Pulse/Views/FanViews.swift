@@ -159,19 +159,85 @@ final class RotorView: NSView {
 /// Horizontal bar of the fan's position inside its min-max range.
 struct FanGauge: View {
     let fan: FanInfo
+    @Environment(\.sampleInterval) private var interval
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(LinearGradient(colors: [fan.color.opacity(0.7), fanLevelColor(fan.fraction)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(6, geometry.size.width * fan.fraction))
-                    .animation(.smooth(duration: 0.6), value: fan.fraction)
-            }
+        LevelBar(fraction: fan.fraction, start: NSColor(fan.color.opacity(0.7)),
+                 end: NSColor(fanLevelColor(fan.fraction)), duration: interval)
+            .frame(height: 7)
+    }
+}
+
+/// A capsule bar whose fill glides to each new level over one sample
+/// interval, animated by Core Animation (no SwiftUI animation frames).
+private struct LevelBar: NSViewRepresentable {
+    let fraction: Double
+    let start: NSColor
+    let end: NSColor
+    let duration: TimeInterval
+
+    func makeNSView(context: Context) -> LevelBarView { LevelBarView() }
+
+    func updateNSView(_ view: LevelBarView, context: Context) {
+        view.update(fraction: fraction, start: start, end: end, duration: duration)
+    }
+}
+
+final class LevelBarView: NSView {
+    private let track = CALayer()
+    private let fill = CAGradientLayer()
+    private var fraction = 0.0
+    private var configured = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(track)
+        layer?.addSublayer(fill)
+        fill.startPoint = CGPoint(x: 0, y: 0.5)
+        fill.endPoint = CGPoint(x: 1, y: 0.5)
+        fill.anchorPoint = CGPoint(x: 0, y: 0.5)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func update(fraction: Double, start: NSColor, end: NSColor, duration: TimeInterval) {
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(configured ? duration : 0)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
+        CATransaction.setDisableActions(!configured)
+        fill.colors = [start.cgColor, end.cgColor]
+        self.fraction = fraction
+        fill.bounds.size.width = fillWidth
+        CATransaction.commit()
+        configured = true
+    }
+
+    private var fillWidth: CGFloat { max(6, bounds.width * fraction) }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let radius = bounds.height / 2
+        track.frame = bounds
+        track.cornerRadius = radius
+        fill.cornerRadius = radius
+        fill.bounds = CGRect(x: 0, y: 0, width: fillWidth, height: bounds.height)
+        fill.position = CGPoint(x: 0, y: bounds.midY)
+        CATransaction.commit()
+        updateTrackColor()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTrackColor()
+    }
+
+    private func updateTrackColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            track.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
         }
-        .frame(height: 7)
     }
 }
 
@@ -213,10 +279,7 @@ struct FanCard: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(fan.name).font(.callout.weight(.medium)).lineLimit(1)
                                 Spacer()
-                                Text(formatter.string(fan.rpm, unit: .rpm))
-                                    .font(.callout.weight(.semibold))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
+                                LiveNumber(id: fan.id, value: fan.rpm) { formatter.string($0, unit: .rpm) }
                             }
                             FanGauge(fan: fan)
                         }
@@ -396,8 +459,7 @@ struct FanDetailView: View {
                             SpinningFan(rpm: fan.rpm, color: fan.color, size: 34)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(fan.name).font(.headline)
-                                Text(formatter.string(fan.rpm, unit: .rpm))
-                                    .font(.title3.weight(.semibold)).monospacedDigit()
+                                LiveNumber(id: fan.id, value: fan.rpm, style: .body) { formatter.string($0, unit: .rpm) }
                             }
                             Spacer()
                             Text("\(Int((fan.fraction * 100).rounded()))%")

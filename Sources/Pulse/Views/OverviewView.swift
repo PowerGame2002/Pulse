@@ -151,10 +151,8 @@ struct DeviceCard: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let primary = summary.primary {
-                    Text(formatter.string(primary.value, unit: primary.unit))
-                        .font(.system(size: 30, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
+                    LiveNumber(primary, formatter: formatter, style: .large)
+                        .id(primary.id)
                     Text(primary.title)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -185,9 +183,7 @@ struct DeviceCard: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
-                            Text(formatter.string(reading.value, unit: reading.unit))
-                                .font(.callout.weight(.medium))
-                                .monospacedDigit()
+                            LiveNumber(reading, formatter: formatter)
                         }
                     }
                     Spacer(minLength: 0)

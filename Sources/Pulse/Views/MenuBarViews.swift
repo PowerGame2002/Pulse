@@ -16,19 +16,31 @@ struct MenuBarLabelContent: View {
             }
             ForEach(readings) { reading in
                 let level = settings.thresholds.level(for: reading.value, unit: reading.unit, kind: reading.kind)
-                Text(settings.formatter.compact(reading.value, unit: reading.unit))
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 4)
-                    .frame(height: 16)
-                    .background(tileColor(reading, level).gradient, in: RoundedRectangle(cornerRadius: 4))
+                HStack(spacing: 2) {
+                    if reading.kind == .fan {
+                        Image(systemName: "fan.fill").font(.system(size: 9, weight: .bold))
+                    }
+                    Text(reading.kind == .fan ? Self.thousands(reading.value)
+                                              : settings.formatter.compact(reading.value, unit: reading.unit))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4)
+                .frame(height: 16)
+                .background(tileColor(reading, level).gradient, in: RoundedRectangle(cornerRadius: 4))
             }
         }
     }
 
+    /// 2430 RPM → "2.4k": short enough for the menu bar.
+    static func thousands(_ rpm: Double) -> String {
+        rpm >= 1000 ? String(format: "%.1fk", rpm / 1000) : String(Int(rpm.rounded()))
+    }
+
     private func tileColor(_ reading: Reading, _ level: HeatLevel) -> Color {
         switch reading.kind {
+        case .fan: Color(red: 0.20, green: 0.50, blue: 0.80)
         case .temperature, .load: level.color
         default: Color(white: 0.35)
         }
@@ -79,6 +91,7 @@ struct MenuBarLabel: View {
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @State private var control = FanControlModel()
 
     var body: some View {
         let store = model.store
@@ -105,6 +118,26 @@ struct MenuBarPanel: View {
                     }
                 }
             }
+            if control.installed {
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.pick("Ventilátor-profil", "Fan profile") + ": " + control.activeProfile.title)
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(FanControlConfig.Profile.allCases.filter { $0 != .custom }, id: \.self) { profile in
+                            Button {
+                                control.setProfile(profile)
+                            } label: {
+                                Image(systemName: profile.symbol)
+                                    .frame(maxWidth: .infinity, minHeight: 22)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(control.activeProfile == profile ? .accentColor : nil)
+                            .help(profile.explanation)
+                        }
+                    }
+                }
+            }
             Divider()
             HStack {
                 Button(L10n.t(.openPulse)) {
@@ -118,6 +151,13 @@ struct MenuBarPanel: View {
         }
         .padding(14)
         .frame(width: 320)
+        .task {
+            control.load()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                control.refresh()
+            }
+        }
     }
 
     private func panelDevices(_ store: SensorStore) -> [Device] {

@@ -14,6 +14,7 @@ final class FanControlModel {
     private(set) var busy = false
     var error: String?
     private var saveTask: Task<Void, Never>?
+    private var savePending = false
 
     /// Cheap on purpose: SwiftUI may build this every time the parent
     /// view is rebuilt. The file reads happen in `load()`, from `.task`.
@@ -38,6 +39,11 @@ final class FanControlModel {
         // Dev aid: preview the controls without installing the helper.
         installed = FanControlFiles.helperInstalled || CommandLine.arguments.contains("--preview-fan-control")
         status = FanControlFiles.loadStatus()
+        // Pick up changes made elsewhere (the menu bar panel and the fan
+        // sheet each hold a model), unless our own save is still pending.
+        if !savePending, let saved = FanControlFiles.loadConfig(), saved != config {
+            config = saved
+        }
     }
 
     /// Compares the installed helper with the bundled one (reads both files).
@@ -60,11 +66,26 @@ final class FanControlModel {
     func setFan(_ index: Int, _ fan: FanControlConfig.Fan) {
         while config.fans.count <= index { config.fans.append(.init()) }
         config.fans[index] = fan
+        // Touching a single fan means the user wants their own settings.
+        config.profile = .custom
+        config.autoSwitch = false
         scheduleSave()
+    }
+
+    func setProfile(_ profile: FanControlConfig.Profile) {
+        config.profile = profile
+        config.autoSwitch = false
+        scheduleSave()
+    }
+
+    /// The profile in force now, by the helper's last power reading.
+    var activeProfile: FanControlConfig.Profile {
+        config.activeProfile(onAC: status?.onAC ?? true)
     }
 
     func scheduleSave() {
         saveTask?.cancel()
+        savePending = true
         saveTask = Task { [config] in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -73,12 +94,15 @@ final class FanControlModel {
             } catch {
                 self.error = error.localizedDescription
             }
+            self.savePending = false
         }
     }
 
     /// Every fan back to the Mac.
     func releaseAll() {
         for index in config.fans.indices { config.fans[index].mode = .system }
+        config.profile = .system
+        config.autoSwitch = false
         scheduleSave()
     }
 
@@ -204,11 +228,13 @@ struct FanControlSection: View {
                     }
                     .font(.callout)
                 }
+                profileSettings
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(Array(fans.enumerated()), id: \.element.id) { index, fan in
                         fanControl(index: index, fan: fan)
                     }
                 }
+                .opacity(control.activeProfile == .custom ? 1 : 0.55)
                 curveSettings
                 HStack {
                     Button(L10n.pick("Mindet vissza a Macnek", "Give all back to the Mac")) { control.releaseAll() }
@@ -245,6 +271,44 @@ struct FanControlSection: View {
                 Text(L10n.pick("A vezérlő nem válaszol", "Helper not responding")).foregroundStyle(.orange).font(.callout)
             }
         }
+    }
+
+    private var profileSettings: some View {
+        @Bindable var control = control
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: Binding(get: { control.config.profile }, set: { control.setProfile($0) })) {
+                ForEach(FanControlConfig.Profile.allCases, id: \.self) { profile in
+                    Text(profile.title).tag(profile)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(control.config.autoSwitch)
+            Toggle(isOn: Binding(get: { control.config.autoSwitch },
+                                 set: { control.config.autoSwitch = $0; control.scheduleSave() })) {
+                Text(L10n.pick("Automatikus váltás töltő és akku szerint", "Switch by power source"))
+            }
+            if control.config.autoSwitch {
+                HStack(spacing: 16) {
+                    Picker(L10n.pick("Töltőn:", "On power:"), selection: Binding(
+                        get: { control.config.acProfile },
+                        set: { control.config.acProfile = $0; control.scheduleSave() })) {
+                        ForEach(FanControlConfig.Profile.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .fixedSize()
+                    Picker(L10n.pick("Akkuról:", "On battery:"), selection: Binding(
+                        get: { control.config.batteryProfile },
+                        set: { control.config.batteryProfile = $0; control.scheduleSave() })) {
+                        ForEach(FanControlConfig.Profile.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .fixedSize()
+                }
+            }
+            Text(control.activeProfile.explanation)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
     }
 
     private var installCard: some View {
@@ -350,5 +414,40 @@ struct FanControlSection: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout)
+    }
+}
+
+extension FanControlConfig.Profile {
+    @MainActor var title: String {
+        switch self {
+        case .system: L10n.pick("Rendszer", "System")
+        case .quiet: L10n.pick("Csendes", "Quiet")
+        case .balanced: L10n.pick("Kiegyensúlyozott", "Balanced")
+        case .full: L10n.pick("Teljes erő", "Full power")
+        case .custom: L10n.pick("Egyéni", "Custom")
+        }
+    }
+
+    @MainActor var symbol: String {
+        switch self {
+        case .system: "apple.logo"
+        case .quiet: "leaf"
+        case .balanced: "scalemass"
+        case .full: "tornado"
+        case .custom: "slider.horizontal.3"
+        }
+    }
+
+    @MainActor var explanation: String {
+        switch self {
+        case .system: L10n.pick("A Mac vezérli a ventilátorokat, mint gyárilag.", "The Mac controls the fans, as shipped.")
+        case .quiet: L10n.pick("Halk: 80 °C-ig a minimumon, teljes fordulat csak 98 °C-on, lassú váltással.",
+                               "Quiet: minimum up to 80 °C, full speed only at 98 °C, slow ramp.")
+        case .balanced: L10n.pick("Kiegyensúlyozott: 70 °C-tól gyorsul, 95 °C-on teljes fordulat.",
+                                  "Balanced: speeds up from 70 °C, full speed at 95 °C.")
+        case .full: L10n.pick("Teljes erő: mindkét ventilátor a maximumon, a leghűvösebb és leghangosabb.",
+                              "Full power: every fan at its maximum, coolest and loudest.")
+        case .custom: L10n.pick("Egyéni: lent ventilátoronként te állítod be.", "Custom: set each fan below.")
+        }
     }
 }

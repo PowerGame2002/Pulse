@@ -8,7 +8,17 @@
 // to the Mac first, so a crash never leaves a fan pinned.
 import CPulseSystem
 import Foundation
+import IOKit.ps
 import PulseCore
+
+enum PowerSource {
+    /// True on the power adapter (and on desktops without a battery).
+    static func onAC() -> Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? else { return true }
+        return type == kIOPMACPowerKey
+    }
+}
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
@@ -112,7 +122,8 @@ timer.setEventHandler {
     let now = Date()
     let elapsed = now.timeIntervalSince(last)
     last = now
-    let config = FanControlFiles.loadConfig() ?? FanControlConfig()
+    let onAC = PowerSource.onAC()
+    let config = (FanControlFiles.loadConfig() ?? FanControlConfig()).resolved(onAC: onAC, fanCount: fanCount)
     let temperature = hottest()
     let current = (0..<fanCount).map { smc.number("F\($0)Ac") ?? 0 }
     let wasOverheat = controller.overheat
@@ -135,7 +146,7 @@ timer.setEventHandler {
         }
     }
     writeStatus(FanControlStatus(time: now, targets: targets, temperature: temperature,
-                                 overheat: controller.overheat))
+                                 overheat: controller.overheat, onAC: onAC))
 }
 timer.resume()
 dispatchMain()

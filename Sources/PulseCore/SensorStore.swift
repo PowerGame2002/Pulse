@@ -17,6 +17,8 @@ public final class SensorStore {
     @ObservationIgnored private var stats: [String: RunningStats] = [:]
     @ObservationIgnored private var histories: [String: RingBuffer<HistoryPoint>] = [:]
     @ObservationIgnored private var deviceOrder: [String: Int] = [:]
+    @ObservationIgnored private var liveValues: [String: Double] = [:]
+    @ObservationIgnored private var liveObservers: [String: [ObjectIdentifier: (Double) -> Void]] = [:]
 
     public init() {}
 
@@ -40,8 +42,31 @@ public final class SensorStore {
                 .append(HistoryPoint(time: sample.timestamp, value: reading.value))
         }
         readings = latest
+        for reading in sample.readings { liveValues[reading.id] = reading.value }
         lastUpdate = sample.timestamp
         generation &+= 1
+    }
+
+    // MARK: Live values
+
+    /// A live pass: updates the values that `observeLive` subscribers show,
+    /// without touching anything SwiftUI observes (no view rebuilds).
+    public func applyLive(_ sample: Sample) {
+        for reading in sample.readings {
+            guard liveValues[reading.id] != reading.value else { continue }
+            liveValues[reading.id] = reading.value
+            liveObservers[reading.id]?.values.forEach { $0(reading.value) }
+        }
+    }
+
+    /// Calls `handler` with each new live value of a reading.
+    public func observeLive(_ id: String, owner: AnyObject, handler: @escaping (Double) -> Void) {
+        liveObservers[id, default: [:]][ObjectIdentifier(owner)] = handler
+    }
+
+    public func stopObservingLive(owner: AnyObject) {
+        let key = ObjectIdentifier(owner)
+        for id in liveObservers.keys { liveObservers[id]?[key] = nil }
     }
 
     // MARK: Queries

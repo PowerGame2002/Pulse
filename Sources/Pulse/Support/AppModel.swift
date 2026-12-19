@@ -40,8 +40,11 @@ final class AppModel {
     func start() {
         guard sampler == nil else { return }
         blackBox.beginSession()
-        let sampler = Sampler(interval: settings.updateInterval) { [weak self] sample in
-            Task { @MainActor in self?.receive(sample) }
+        let sampler = Sampler(interval: settings.updateInterval) { [weak self] sample, full in
+            Task { @MainActor in
+                self?.store.applyLive(sample)
+                if full { self?.receive(sample) }
+            }
         }
         self.sampler = sampler
         sampler.start()

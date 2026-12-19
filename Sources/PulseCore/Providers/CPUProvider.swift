@@ -3,7 +3,7 @@ import Foundation
 
 /// CPU load per logical core (thread) and in total, from the Mach host API.
 public final class CPUProvider: SensorProvider {
-    private var previous: [CoreTicks] = []
+    private var history = SlidingWindow<[CoreTicks]>()
     private let device: Device
     private let coreLabels: [String]
 
@@ -24,7 +24,7 @@ public final class CPUProvider: SensorProvider {
         }
         device = Device(id: DeviceIDs.cpu, name: SystemInfo.cpuName, category: .cpu, detail: detail)
         coreLabels = Self.labels(levels: SystemInfo.performanceLevels, logical: SystemInfo.logicalCores)
-        previous = Self.readTicks() ?? []
+        if let ticks = Self.readTicks() { _ = history.push(ticks, at: Date()) }
     }
 
     /// "P-Core #0", "E-Core #0" on Apple silicon, "Thread #0" on Intel.
@@ -70,8 +70,9 @@ public final class CPUProvider: SensorProvider {
     public func sample(into builder: inout SampleBuilder, at date: Date) {
         builder.add(device)
         guard let current = Self.readTicks() else { return }
-        defer { previous = current }
-        guard current.count == previous.count else { return }
+        // Load over the last second, however often it is sampled.
+        guard let previous = history.push(current, at: date)?.value,
+              current.count == previous.count else { return }
 
         var totalBusy: UInt64 = 0
         var totalAll: UInt64 = 0

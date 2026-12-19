@@ -28,7 +28,7 @@ final class AppSettings {
     }
 
     static let defaultMenuBarSensors = ["\(DeviceIDs.cpu)/cores", "\(DeviceIDs.cpu)/pcores",
-                                        "\(DeviceIDs.cpu)/load.total"]
+                                        "\(DeviceIDs.cpu)/load.total", "fans/fan0"]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

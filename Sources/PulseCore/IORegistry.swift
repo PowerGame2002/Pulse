@@ -62,17 +62,51 @@ enum IORegistry {
 
 /// Turns ever-growing counters (bytes transferred) into per-second rates.
 public struct RateMeter: Sendable {
-    private var last: [String: (value: UInt64, time: Date)] = [:]
+    private var history: [String: SlidingWindow<UInt64>] = [:]
+    private let window: TimeInterval
 
-    public init() {}
+    /// Rates are averaged over the last `window` seconds however often they
+    /// are read, so live readings several times a second stay as calm as
+    /// one reading per second.
+    public init(window: TimeInterval = SlidingWindow<UInt64>.defaultSpan) {
+        self.window = window
+    }
 
-    /// Returns the rate since the previous call for `key`, or nil on the first
-    /// call, after a counter reset, or if the interval is too short to trust.
+    /// Returns the rate over the window for `key`, or nil on the first call,
+    /// after a counter reset, or if the interval is too short to trust.
     public mutating func rate(_ key: String, value: UInt64, at time: Date) -> Double? {
-        defer { last[key] = (value, time) }
-        guard let previous = last[key] else { return nil }
-        let interval = time.timeIntervalSince(previous.time)
-        guard interval >= 0.2, value >= previous.value else { return nil }
-        return Double(value - previous.value) / interval
+        var samples = history[key] ?? SlidingWindow(span: window)
+        defer { history[key] = samples }
+        guard let oldest = samples.push(value, at: time) else { return nil }
+        let interval = time.timeIntervalSince(oldest.time)
+        guard interval >= 0.2, value >= oldest.value else {
+            if value < oldest.value { samples = SlidingWindow(span: window); _ = samples.push(value, at: time) }
+            return nil
+        }
+        return Double(value - oldest.value) / interval
+    }
+}
+
+/// The recent history of a counter: keeps just enough samples that the
+/// oldest one is about `span` seconds old, the baseline for windowed rates.
+public struct SlidingWindow<Value: Sendable>: Sendable {
+    public static var defaultSpan: TimeInterval { 1 }
+    private var samples: [(value: Value, time: Date)] = []
+    private let span: TimeInterval
+
+    public init(span: TimeInterval = defaultSpan) {
+        self.span = span
+    }
+
+    /// Adds a sample and returns the baseline to measure it against: the
+    /// newest earlier sample at least `span` old, or the oldest one there is.
+    public mutating func push(_ value: Value, at time: Date) -> (value: Value, time: Date)? {
+        // Drop samples once a newer one is old enough to be the baseline.
+        while samples.count > 1, time.timeIntervalSince(samples[1].time) >= span - 0.05 {
+            samples.removeFirst()
+        }
+        let baseline = samples.first
+        samples.append((value, time))
+        return baseline
     }
 }

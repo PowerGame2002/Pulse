@@ -446,4 +446,38 @@ struct FanControlTests {
         #expect(safe.fullTemperature == 100)
         #expect(safe.rampRPMPerSecond == 20)
     }
+
+    @Test func profilesResolvePerFan() {
+        var config = FanControlConfig(fans: [.init(mode: .manual, manualRPM: 3000)])
+        #expect(config.resolved(onAC: true, fanCount: 2).fans == [.init(mode: .manual, manualRPM: 3000)])
+        config.profile = .quiet
+        let quiet = config.resolved(onAC: true, fanCount: 2)
+        #expect(quiet.fans.map(\.mode) == [.auto, .auto])
+        #expect(quiet.quietTemperature == 80)
+        config.profile = .full
+        var controller = FanController()
+        var targets: [Double?] = []
+        for _ in 0..<30 {
+            targets = controller.step(config: config.resolved(onAC: true, fanCount: 2), temperature: 60,
+                                      limits: limits, current: [2000, 2000], elapsed: 1)
+        }
+        #expect(targets == [6000, 5600])
+    }
+
+    @Test func autoSwitchFollowsThePowerSource() {
+        var config = FanControlConfig()
+        config.autoSwitch = true
+        config.acProfile = .full
+        config.batteryProfile = .system
+        #expect(config.activeProfile(onAC: true) == .full)
+        #expect(config.resolved(onAC: false, fanCount: 2).fans.map(\.mode) == [.system, .system])
+    }
+
+    @Test func oldConfigsStillDecode() throws {
+        let old = #"{"fans":[{"mode":"auto","manualRPM":0}],"quietTemperature":60,"fullTemperature":90,"rampRPMPerSecond":80}"#
+        let config = try JSONDecoder().decode(FanControlConfig.self, from: Data(old.utf8))
+        #expect(config.profile == .custom)
+        #expect(config.quietTemperature == 60)
+    }
 }
+
