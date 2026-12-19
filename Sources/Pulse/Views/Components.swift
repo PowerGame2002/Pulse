@@ -299,7 +299,8 @@ final class SparkLayerView: NSView {
             area.strokeColor = nil
             let stroke = CAShapeLayer()
             stroke.fillColor = nil
-            stroke.lineWidth = 1.5
+            // Big charts get a bolder line.
+            stroke.lineWidth = bounds.height > 100 ? 2 : 1.5
             stroke.lineCap = .round
             stroke.lineJoin = .round
             layer?.addSublayer(area)
@@ -536,11 +537,6 @@ private struct LiveNumberLabel: NSViewRepresentable {
         view.follow(nil, in: nil)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: LiveNumberView, context: Context) -> CGSize? {
-        // Wide enough for the value on screen and the one it is holding back.
-        let width = [text, nsView.shownText].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return CGSize(width: ceil(width), height: ceil(font.ascender - font.descender))
-    }
 }
 
 final class LiveNumberView: NSView {
@@ -567,7 +563,16 @@ final class LiveNumberView: NSView {
         wantsLayer = true
         label.alignmentMode = .left
         layer?.addSublayer(label)
+        // Exactly as wide as the text: SwiftUI sizes the view by its
+        // intrinsic size, which follows live values (see `render`).
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentHuggingPriority(.required, for: .vertical)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
     }
+
+    private var textSize = CGSize.zero
+
+    override var intrinsicContentSize: NSSize { textSize }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -649,6 +654,14 @@ final class LiveNumberView: NSView {
     }
 
     private func render() {
+        // A live value can be wider or narrower than the last layout: ask
+        // for a new one only then (digits are fixed-width, so rarely).
+        let size = CGSize(width: ceil((text as NSString).size(withAttributes: [.font: font]).width),
+                          height: ceil(font.ascender - font.descender))
+        if size != textSize {
+            textSize = size
+            invalidateIntrinsicContentSize()
+        }
         let base = tint ?? .labelColor
         var color = base.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance { color = base.cgColor }

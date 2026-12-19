@@ -2,7 +2,9 @@ import AppKit
 import PulseCore
 import SwiftUI
 
-/// The coloured tiles shown in the menu bar, as a SwiftUI view.
+/// The coloured tiles shown in the menu bar, as a SwiftUI view: a tiny
+/// caption on top says what each value is (CPU, GPU, RAM, fan), the value
+/// sits under it, and the tile colour follows how hot or busy it is.
 struct MenuBarLabelContent: View {
     let store: SensorStore
     let settings: AppSettings
@@ -15,34 +17,85 @@ struct MenuBarLabelContent: View {
                     .foregroundStyle(.white)
             }
             ForEach(readings) { reading in
-                let level = settings.thresholds.level(for: reading.value, unit: reading.unit, kind: reading.kind)
-                HStack(spacing: 2) {
-                    if reading.kind == .fan {
-                        Image(systemName: "fan.fill").font(.system(size: 9, weight: .bold))
-                    }
-                    Text(reading.kind == .fan ? Self.thousands(reading.value)
-                                              : settings.formatter.compact(reading.value, unit: reading.unit))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 4)
-                .frame(height: 16)
-                .background(tileColor(reading, level).gradient, in: RoundedRectangle(cornerRadius: 4))
+                tile(for: reading)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func tile(for reading: Reading) -> some View {
+        VStack(spacing: -1) {
+            HStack(spacing: 2) {
+                Image(systemName: symbol(for: reading))
+                Text(caption(for: reading))
+            }
+            .font(.system(size: 7, weight: .heavy))
+            .opacity(0.85)
+            Text(value(for: reading))
+                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(.white)
+        .fixedSize()
+        .padding(.horizontal, 5)
+        .frame(height: 21)
+        .background(color(for: reading).gradient, in: RoundedRectangle(cornerRadius: 4.5))
+    }
+
+    // MARK: Content
+
+    private func category(of reading: Reading) -> DeviceCategory? {
+        store.device(reading.deviceID)?.category
+    }
+
+    private func caption(for reading: Reading) -> String {
+        switch reading.kind {
+        case .fan:
+            return L10n.pick("VENTI", "FAN")
+        case .memory:
+            return "RAM"
+        default:
+            switch category(of: reading) {
+            case .cpu: return "CPU"
+            case .gpu: return "GPU"
+            case .memory: return "RAM"
+            case .battery: return L10n.pick("AKKU", "BATT")
+            case .storage: return "SSD"
+            default: return reading.kind == .temperature ? L10n.pick("HŐ", "TEMP") : String(reading.title.prefix(5)).uppercased()
             }
         }
     }
 
-    /// 2430 RPM → "2.4k": short enough for the menu bar.
-    static func thousands(_ rpm: Double) -> String {
-        rpm >= 1000 ? String(format: "%.1fk", rpm / 1000) : String(Int(rpm.rounded()))
+    private func symbol(for reading: Reading) -> String {
+        switch reading.kind {
+        case .temperature: "thermometer.medium"
+        case .load: "gauge.with.dots.needle.33percent"
+        case .fan: "fan.fill"
+        case .memory: "memorychip"
+        case .power: "bolt.fill"
+        default: "circle.fill"
+        }
     }
 
-    private func tileColor(_ reading: Reading, _ level: HeatLevel) -> Color {
+    private func value(for reading: Reading) -> String {
         switch reading.kind {
-        case .fan: Color(red: 0.20, green: 0.50, blue: 0.80)
-        case .temperature, .load: level.color
-        default: Color(white: 0.35)
+        case .fan: "\(Int(reading.value.rounded()))"
+        default: settings.formatter.compact(reading.value, unit: reading.unit)
+        }
+    }
+
+    private func color(for reading: Reading) -> Color {
+        switch reading.kind {
+        case .fan:
+            return Color(red: 0.20, green: 0.50, blue: 0.80)
+        case .memory:
+            // Memory in bytes takes its colour from how full memory is.
+            guard let load = store.reading("\(reading.deviceID)/load") else { return Color(white: 0.35) }
+            return settings.thresholds.level(for: load.value, unit: load.unit, kind: load.kind).color
+        case .temperature, .load:
+            return settings.thresholds.level(for: reading.value, unit: reading.unit, kind: reading.kind).color
+        default:
+            return Color(white: 0.35)
         }
     }
 }
@@ -83,6 +136,12 @@ struct MenuBarLabel: View {
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         guard let image = renderer.nsImage else { return nil }
         image.isTemplate = false
+        // Developer aid: `--menubar-png <path>` saves the label for checking.
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--menubar-png"), index + 1 < arguments.count,
+           let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: arguments[index + 1]))
+        }
         return image
     }
 }

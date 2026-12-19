@@ -28,7 +28,24 @@ final class AppSettings {
     }
 
     static let defaultMenuBarSensors = ["\(DeviceIDs.cpu)/cores", "\(DeviceIDs.cpu)/pcores",
-                                        "\(DeviceIDs.cpu)/load.total", "fans/fan0"]
+                                        "\(DeviceIDs.cpu)/load.total", "\(DeviceIDs.memory)/used", "fans/fan0"]
+
+    /// The saved menu bar sensors; 0.7.1 added memory, offered once to
+    /// existing setups.
+    private static func migratedMenuBarSensors(_ defaults: UserDefaults) -> [String] {
+        var sensors = defaults.stringArray(forKey: Key.menuBarSensors.rawValue) ?? defaultMenuBarSensors
+        guard !defaults.bool(forKey: "migratedMenuBarMemory") else { return sensors }
+        defaults.set(true, forKey: "migratedMenuBarMemory")
+        let memory = "\(DeviceIDs.memory)/used"
+        if !sensors.contains(memory) {
+            // After the CPU load if shown, else before the fan, else last.
+            let load = sensors.firstIndex(of: "\(DeviceIDs.cpu)/load.total").map { $0 + 1 }
+            let fan = sensors.firstIndex { $0.hasPrefix("\(DeviceIDs.fans)/") }
+            sensors.insert(memory, at: load ?? fan ?? sensors.endIndex)
+            defaults.set(sensors, forKey: Key.menuBarSensors.rawValue)
+        }
+        return sensors
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -40,7 +57,7 @@ final class AppSettings {
         updateInterval = defaults.object(forKey: Key.updateInterval.rawValue) as? Double ?? 1
         compactRows = defaults.bool(forKey: Key.compactRows.rawValue)
         keepInMenuBar = defaults.object(forKey: Key.keepInMenuBar.rawValue) as? Bool ?? true
-        menuBarSensors = defaults.stringArray(forKey: Key.menuBarSensors.rawValue) ?? Self.defaultMenuBarSensors
+        menuBarSensors = Self.migratedMenuBarSensors(defaults)
         favorites = defaults.stringArray(forKey: Key.favorites.rawValue) ?? []
         hiddenSensors = Set(defaults.stringArray(forKey: Key.hiddenSensors.rawValue) ?? [])
         hiddenKinds = Set(defaults.stringArray(forKey: Key.hiddenKinds.rawValue) ?? [])

@@ -84,6 +84,13 @@ struct SensorsView: View {
                 .id(selection)
             }
         }
+        .onAppear {
+            // Developer aid for --capture: `--select <reading id>` opens its chart.
+            let arguments = CommandLine.arguments
+            if let index = arguments.firstIndex(of: "--select"), index + 1 < arguments.count {
+                selection = arguments[index + 1]
+            }
+        }
         .onKeyPress(.escape) {
             guard selection != nil else { return .ignored }
             select(nil)
@@ -254,7 +261,7 @@ struct SensorsView: View {
         Button(settings.favorites.contains(reading.id) ? L10n.t(.removeFavorite) : L10n.t(.addFavorite)) {
             settings.toggleFavorite(reading.id)
         }
-        if [.temperature, .load, .power, .fan].contains(reading.kind) {
+        if [.temperature, .load, .power, .fan, .memory].contains(reading.kind) {
             Button(settings.menuBarSensors.contains(reading.id) ? L10n.t(.hideFromMenuBar) : L10n.t(.showInMenuBar)) {
                 settings.toggleMenuBar(reading.id)
             }
@@ -365,7 +372,7 @@ private struct RowQuickActions: View {
         let settings = model.settings
         let favorite = settings.favorites.contains(reading.id)
         let inMenuBar = settings.menuBarSensors.contains(reading.id)
-        let menuBarCapable = [.temperature, .load, .power, .fan].contains(reading.kind)
+        let menuBarCapable = [.temperature, .load, .power, .fan, .memory].contains(reading.kind)
         HStack(spacing: 4) {
             if favorite || hovered {
                 Button { settings.toggleFavorite(reading.id) } label: {

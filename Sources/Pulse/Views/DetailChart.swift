@@ -9,20 +9,27 @@ struct DetailChart: View {
     var color: Color = .accentColor
 
     @State private var hover: HistoryPoint?
+    @Environment(\.sampleInterval) private var interval
 
     var body: some View {
         let store = model.store
         let formatter = model.settings.formatter
         let reading = store.reading(readingID)
-        let points = store.history(for: readingID)
+        // Five minutes: long enough for a trend, short enough to watch the
+        // line move.
+        let window: TimeInterval = 300
+        let points = store.history(for: readingID, last: window + interval)
         let unit = reading?.unit ?? .count
         let stats = store.stats(for: readingID)
+        let rawDomain = domain(points, unit)
+        let shownDomain = formatter.displayValue(rawDomain.lowerBound, unit: unit)...formatter.displayValue(rawDomain.upperBound, unit: unit)
+        let end = points.last?.time ?? Date()
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(reading?.title ?? readingID).font(.title3.weight(.semibold))
-                    Text(L10n.t(.lastMinutes)).font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.pick("utolsó 5 perc", "last 5 minutes")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 figure(L10n.t(.now), reading.map { formatter.string($0.value, unit: unit) })
@@ -31,20 +38,10 @@ struct DetailChart: View {
                 figure(L10n.t(.average), stats.average.map { formatter.string($0, unit: unit) })
             }
 
+            // Swift Charts draws the axes, grid and hover read-out; the line
+            // itself is the frame-by-frame sparkline layer in the plot area,
+            // so it draws continuously instead of jumping once a second.
             Chart {
-                ForEach(points, id: \.time) { point in
-                    AreaMark(x: .value("Time", point.time),
-                             yStart: .value("Base", domain(points, unit).lowerBound),
-                             yEnd: .value("Value", formatter.displayValue(point.value, unit: unit)))
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)],
-                                                        startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
-                    LineMark(x: .value("Time", point.time),
-                             y: .value("Value", formatter.displayValue(point.value, unit: unit)))
-                        .foregroundStyle(color)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .interpolationMethod(.monotone)
-                }
                 if let hover {
                     RuleMark(x: .value("Time", hover.time))
                         .foregroundStyle(.secondary.opacity(0.5))
@@ -62,7 +59,17 @@ struct DetailChart: View {
                         .foregroundStyle(color)
                 }
             }
-            .chartYScale(domain: domain(points, unit))
+            .chartYScale(domain: shownDomain)
+            .chartXScale(domain: end.addingTimeInterval(-window)...end)
+            .chartBackground { proxy in
+                GeometryReader { geometry in
+                    if let plot = proxy.plotFrame.map({ geometry[$0] }) {
+                        Sparkline(points: points, color: color, domain: rawDomain, window: window)
+                            .frame(width: plot.width, height: plot.height)
+                            .offset(x: plot.minX, y: plot.minY)
+                    }
+                }
+            }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                     AxisGridLine().foregroundStyle(.quaternary)
