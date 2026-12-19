@@ -478,6 +478,9 @@ struct LiveNumber: View {
     var style: Style = .callout
     /// The reading to follow live, and how to format its values.
     var live: (id: String, format: (Double) -> String)?
+    /// Shows every new value at once (fan speeds) instead of holding each
+    /// value for about a second.
+    var continuous = false
     @Environment(AppModel.self) private var model
 
     init(text: String, style: Style = .callout) {
@@ -490,17 +493,20 @@ struct LiveNumber: View {
         self.style = style
         let unit = reading.unit
         self.live = (reading.id, { formatter.string($0, unit: unit) })
+        self.continuous = unit == .rpm
     }
 
-    init(id: String, value: Double, style: Style = .callout, format: @escaping (Double) -> String) {
+    init(id: String, value: Double, style: Style = .callout, continuous: Bool = false,
+         format: @escaping (Double) -> String) {
         self.text = format(value)
         self.style = style
+        self.continuous = continuous
         self.live = (id, format)
     }
 
     var body: some View {
         let font = style.font
-        LiveNumberLabel(text: text, font: font, store: model.store, live: live)
+        LiveNumberLabel(text: text, font: font, store: model.store, live: live, continuous: continuous)
             .alignmentGuide(.firstTextBaseline) { _ in font.ascender }
             .alignmentGuide(.lastTextBaseline) { _ in font.ascender }
     }
@@ -511,10 +517,12 @@ private struct LiveNumberLabel: NSViewRepresentable {
     let font: NSFont
     let store: SensorStore
     let live: (id: String, format: (Double) -> String)?
+    let continuous: Bool
 
     func makeNSView(context: Context) -> LiveNumberView { LiveNumberView() }
 
     func updateNSView(_ view: LiveNumberView, context: Context) {
+        view.holdsValues = !continuous
         view.show(text, font: font)
         view.follow(live, in: store)
     }
@@ -540,8 +548,9 @@ final class LiveNumberView: NSView {
     /// Each number holds a value for a few seconds before it moves on, so
     /// the overview reads calmly; the holds differ per number and start at
     /// random phases, so numbers never change all together.
-    private let hold = Double.random(in: 2.2...3.2)
-    private var holdUntil = CACurrentMediaTime() + Double.random(in: 0...2.5)
+    var holdsValues = true
+    private let hold = Double.random(in: 0.9...1.3)
+    private var holdUntil = CACurrentMediaTime() + Double.random(in: 0...1.2)
     private var pending: String?
     private var holdTimer: Timer?
 
@@ -581,7 +590,7 @@ final class LiveNumberView: NSView {
 
     func show(_ newText: String, font newFont: NSFont) {
         let now = CACurrentMediaTime()
-        if !text.isEmpty, newFont == font, now < holdUntil {
+        if holdsValues, !text.isEmpty, newFont == font, now < holdUntil {
             // Still holding the current value: remember the newest one.
             pending = newText == text ? nil : newText
             scheduleRelease(at: holdUntil)

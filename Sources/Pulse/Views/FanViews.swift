@@ -279,7 +279,7 @@ struct FanCard: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(fan.name).font(.callout.weight(.medium)).lineLimit(1)
                                 Spacer()
-                                LiveNumber(id: fan.id, value: fan.rpm) { formatter.string($0, unit: .rpm) }
+                                LiveNumber(id: fan.id, value: fan.rpm, continuous: true) { formatter.string($0, unit: .rpm) }
                             }
                             FanGauge(fan: fan)
                         }
@@ -459,7 +459,7 @@ struct FanDetailView: View {
                             SpinningFan(rpm: fan.rpm, color: fan.color, size: 34)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(fan.name).font(.headline)
-                                LiveNumber(id: fan.id, value: fan.rpm, style: .body) { formatter.string($0, unit: .rpm) }
+                                LiveNumber(id: fan.id, value: fan.rpm, style: .body, continuous: true) { formatter.string($0, unit: .rpm) }
                             }
                             Spacer()
                             Text("\(Int((fan.fraction * 100).rounded()))%")
