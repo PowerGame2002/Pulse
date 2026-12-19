@@ -481,6 +481,8 @@ struct LiveNumber: View {
     /// Shows every new value at once (fan speeds) instead of holding each
     /// value for about a second.
     var continuous = false
+    /// Text colour; the label colour when nil.
+    var tint: Color?
     @Environment(AppModel.self) private var model
 
     init(text: String, style: Style = .callout) {
@@ -506,7 +508,8 @@ struct LiveNumber: View {
 
     var body: some View {
         let font = style.font
-        LiveNumberLabel(text: text, font: font, store: model.store, live: live, continuous: continuous)
+        LiveNumberLabel(text: text, font: font, store: model.store, live: live, continuous: continuous,
+                        tint: tint.map { NSColor($0) })
             .alignmentGuide(.firstTextBaseline) { _ in font.ascender }
             .alignmentGuide(.lastTextBaseline) { _ in font.ascender }
     }
@@ -518,11 +521,13 @@ private struct LiveNumberLabel: NSViewRepresentable {
     let store: SensorStore
     let live: (id: String, format: (Double) -> String)?
     let continuous: Bool
+    let tint: NSColor?
 
     func makeNSView(context: Context) -> LiveNumberView { LiveNumberView() }
 
     func updateNSView(_ view: LiveNumberView, context: Context) {
         view.holdsValues = !continuous
+        view.tint = tint
         view.show(text, font: font)
         view.follow(live, in: store)
     }
@@ -542,6 +547,9 @@ final class LiveNumberView: NSView {
     private let label = CATextLayer()
     private var text = ""
     var shownText: String { text }
+    var tint: NSColor? {
+        didSet { if tint != oldValue { render() } }
+    }
     private var font = NSFont.systemFont(ofSize: 13)
     private var followedID: String?
     private weak var store: SensorStore?
@@ -641,8 +649,9 @@ final class LiveNumberView: NSView {
     }
 
     private func render() {
-        var color = NSColor.labelColor.cgColor
-        effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.cgColor }
+        let base = tint ?? .labelColor
+        var color = base.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { color = base.cgColor }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         label.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])

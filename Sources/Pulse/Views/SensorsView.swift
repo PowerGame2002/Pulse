@@ -65,18 +65,29 @@ struct SensorsView: View {
                 .padding(.bottom, 12)
             }
             if let selection, store.reading(selection) != nil {
-                Divider()
-                DetailChart(readingID: selection, color: color(for: selection))
-                    .padding(16)
-                    .frame(height: 250)
-                    .overlay(alignment: .topTrailing) {
-                        Button { self.selection = nil } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Divider()
+                    DetailChart(readingID: selection, color: color(for: selection))
+                        .padding(16)
+                        .frame(height: 250)
+                        .overlay(alignment: .topTrailing) {
+                            Button { select(nil) } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(8)
+                            .help(L10n.pick("Bezárás (Esc)", "Close (Esc)"))
                         }
-                        .buttonStyle(.plain)
-                        .padding(8)
-                    }
+                }
+                .background(.background)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .id(selection)
             }
+        }
+        .onKeyPress(.escape) {
+            guard selection != nil else { return .ignored }
+            select(nil)
+            return .handled
         }
         .toolbar {
             ToolbarItem {
@@ -84,6 +95,10 @@ struct SensorsView: View {
                     .help(L10n.t(.showHidden))
             }
         }
+    }
+
+    private func select(_ id: String?) {
+        withAnimation(.snappy(duration: 0.25)) { selection = id }
     }
 
     private func color(for readingID: String) -> Color {
@@ -154,6 +169,8 @@ struct SensorsView: View {
         let isSelected = selection == reading.id
         let isFavorite = settings.favorites.contains(reading.id)
         let expanded = expandedRows.contains(reading.id)
+        let colored = reading.unit == .celsius || reading.kind == .load
+        let tint = colored ? level.color : color(for: reading.id)
 
         return HStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -174,20 +191,23 @@ struct SensorsView: View {
                 } else {
                     Spacer().frame(width: 14)
                 }
-                Text(reading.title).lineLimit(1)
-                if isFavorite {
-                    Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow)
-                }
-                if settings.menuBarSensors.contains(reading.id) {
-                    Image(systemName: "menubar.rectangle").font(.system(size: 9)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(reading.title).lineLimit(1)
+                        RowQuickActions(reading: reading)
+                    }
+                    if let fraction = rangeFraction(reading, stats: stats) {
+                        LevelBar(fraction: fraction, start: NSColor(tint.opacity(0.45)), end: NSColor(tint),
+                                 duration: 0.8)
+                            .frame(width: 120, height: 3)
+                    }
                 }
             }
             .padding(.leading, CGFloat(38 + depth * 18))
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(formatter.string(reading.value, unit: reading.unit))
-                .fontWeight(.medium)
-                .foregroundStyle(reading.unit == .celsius || reading.kind == .load ? level.color : .primary)
+            LiveNumber(reading, formatter: formatter, style: .callout)
+                .tinted(colored ? level.color : nil)
                 .frame(width: Column.value, alignment: .trailing)
             statText(stats.min, unit: reading.unit)
             statText(stats.max, unit: reading.unit)
@@ -202,11 +222,24 @@ struct SensorsView: View {
         .monospacedDigit()
         .padding(.trailing, 16)
         .padding(.vertical, settings.compactRows ? 2 : 5)
-        .background(isSelected ? Color.accentColor.opacity(0.15) : .clear)
-        .contentShape(Rectangle())
+        .modifier(HoverRow(selected: isSelected, accent: tint))
         .onTapGesture(count: 2) { settings.toggleFavorite(reading.id) }
-        .onTapGesture { selection = isSelected ? nil : reading.id }
+        .onTapGesture { select(isSelected ? nil : reading.id) }
+        .help(L10n.pick("Kattintás: grafikon · Dupla kattintás: kedvenc · Jobb klikk: több",
+                        "Click: chart · Double-click: favourite · Right-click: more"))
         .contextMenu { contextMenu(for: reading) }
+    }
+
+    /// Where the value sits on its scale: fixed for temperatures and
+    /// percentages, the session's own min...max for everything else.
+    private func rangeFraction(_ reading: Reading, stats: RunningStats) -> Double? {
+        switch reading.unit {
+        case .celsius: return ((reading.value - 20) / 80).clamped(to: 0...1)
+        case .percent: return (reading.value / 100).clamped(to: 0...1)
+        default:
+            guard let low = stats.min, let high = stats.max, high > low else { return nil }
+            return ((reading.value - low) / (high - low)).clamped(to: 0...1)
+        }
     }
 
     private func statText(_ value: Double?, unit: SensorUnit) -> some View {
@@ -277,5 +310,87 @@ struct KindChips: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Row chrome
+
+/// Hover highlight, selection tint and an accent stripe for a sensor row.
+/// Hover state lives here, per row, so moving the mouse redraws one row
+/// and not the whole list.
+private struct HoverRow: ViewModifier {
+    let selected: Bool
+    let accent: Color
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.rowHovered, hovered)
+            .background {
+                ZStack(alignment: .leading) {
+                    if selected {
+                        accent.opacity(0.16)
+                    } else if hovered {
+                        Color.primary.opacity(0.05)
+                    }
+                    if selected || hovered {
+                        accent.frame(width: 3).opacity(selected ? 1 : 0.6)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+    }
+}
+
+private struct RowHoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var rowHovered: Bool {
+        get { self[RowHoveredKey.self] }
+        set { self[RowHoveredKey.self] = newValue }
+    }
+}
+
+/// Star and menu-bar toggles next to the name: always shown when on,
+/// offered on hover when off.
+private struct RowQuickActions: View {
+    let reading: Reading
+    @Environment(AppModel.self) private var model
+    @Environment(\.rowHovered) private var hovered
+
+    var body: some View {
+        let settings = model.settings
+        let favorite = settings.favorites.contains(reading.id)
+        let inMenuBar = settings.menuBarSensors.contains(reading.id)
+        let menuBarCapable = [.temperature, .load, .power, .fan].contains(reading.kind)
+        HStack(spacing: 4) {
+            if favorite || hovered {
+                Button { settings.toggleFavorite(reading.id) } label: {
+                    Image(systemName: favorite ? "star.fill" : "star")
+                        .foregroundStyle(favorite ? .yellow : .secondary)
+                }
+                .help(favorite ? L10n.t(.removeFavorite) : L10n.t(.addFavorite))
+            }
+            if menuBarCapable, inMenuBar || hovered {
+                Button { settings.toggleMenuBar(reading.id) } label: {
+                    Image(systemName: inMenuBar ? "menubar.rectangle" : "menubar.arrow.up.rectangle")
+                        .foregroundStyle(inMenuBar ? Color.accentColor : .secondary)
+                }
+                .help(inMenuBar ? L10n.t(.hideFromMenuBar) : L10n.t(.showInMenuBar))
+            }
+        }
+        .font(.system(size: 10))
+        .buttonStyle(.plain)
+    }
+}
+
+extension LiveNumber {
+    func tinted(_ color: Color?) -> LiveNumber {
+        var copy = self
+        copy.tint = color
+        return copy
     }
 }

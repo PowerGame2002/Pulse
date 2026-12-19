@@ -170,7 +170,7 @@ struct FanGauge: View {
 
 /// A capsule bar whose fill glides to each new level over one sample
 /// interval, animated by Core Animation (no SwiftUI animation frames).
-private struct LevelBar: NSViewRepresentable {
+struct LevelBar: NSViewRepresentable {
     let fraction: Double
     let start: NSColor
     let end: NSColor
