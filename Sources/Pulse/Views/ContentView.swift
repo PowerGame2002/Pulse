@@ -3,7 +3,7 @@ import PulseCore
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview, sensors, processes, battery, crashWatch
+    case overview, heatMap, sensors, processes, battery, crashWatch
     var id: String { rawValue }
 
     /// Pages that apply to this Mac (no battery page on a desktop).
@@ -14,6 +14,7 @@ enum Page: String, CaseIterable, Identifiable {
     @MainActor var title: String {
         switch self {
         case .overview: L10n.t(.overview)
+        case .heatMap: L10n.pick("Hőtérkép", "Heat Map")
         case .sensors: L10n.t(.sensors)
         case .processes: L10n.pick("Programok", "Processes")
         case .battery: L10n.pick("Akku-egészség", "Battery Health")
@@ -24,6 +25,7 @@ enum Page: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2"
+        case .heatMap: "thermometer.sun"
         case .sensors: "list.bullet.indent"
         case .processes: "flame"
         case .battery: "battery.75percent"
@@ -144,6 +146,7 @@ private struct PageHost: View {
             case .overview: OverviewView()
             case .sensors: SensorsView(search: $search, collapsedDevices: $collapsedDevices)
             case .processes: ProcessesView()
+            case .heatMap: HeatMapView()
             case .battery: BatteryHealthView()
             case .crashWatch: CrashWatchView()
             }
