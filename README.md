@@ -1,24 +1,44 @@
+<p align="right">
+  <b>English</b> · <a href="README.hu.md">🇭🇺 Magyar</a>
+</p>
+
 # Pulse
 
 A hardware monitor made only for macOS. Native SwiftUI, Apple silicon and Intel,
-no drivers, no root, no telemetry.
+no drivers, no telemetry. Monitoring needs no root; only the optional fan control
+installs a small helper with your password.
 
 ## Features
 
 - **Overview cards**: CPU, every GPU, memory, internal SSD, system volume, battery, fans
-  and network, each with a temperature tile, the main value and a live chart.
+  and network, each with a temperature tile, the main value and a live chart that
+  draws continuously. Every number follows its own sensor, so values change one by
+  one instead of all at once; fan speeds update live.
   Click a card for a large chart and pick which value it tracks.
-- **Sensor list**: device → type → sensor, with Value / Min / Max / Average and a history
-  sparkline. Per-core temperatures and per-thread load fold under their summary row.
+- **Heat map**: a top view of the MacBook with a glow over every temperature sensor,
+  coloured by its reading, the fans' live speeds and the three hottest places.
+- **Sensor list**: device → type → sensor, with Value / Min / Max / Average, a range bar
+  and a history sparkline. Hover a row for quick favourite and menu bar toggles; click
+  it for a large, continuously drawn five-minute chart (Esc closes it).
+  Per-core temperatures and per-thread load fold under their summary row.
   Type chips filter the list (⌥-click: only that type), search filters by any name.
+- **Fan control** (Intel Macs): leave a fan to the system, let Pulse drive it from the
+  CPU temperature, or set a fixed speed, per fan. Speed changes ramp gradually to
+  spare the bearings, and an overheat guard takes over above 98 °C.
+- **Fan profiles**: Quiet, Balanced, Full, System or Custom, switching automatically
+  between charger and battery if you like.
+- **Menu bar**: labelled, coloured tiles (CPU temperature, CPU load, RAM, fan speed, or
+  any temperature, load, power or fan sensor via right-click → Show in Menu Bar), with a
+  drop-down summary panel and fan profile buttons.
 - **Favorites** (double-click a row) and **hidden sensors** (right-click).
-- **Menu bar**: coloured tiles for any temperature, load, power or fan sensor
-  (right-click → Show in Menu Bar), with a drop-down summary panel.
 - **Snapshot** (⌘S): the whole visible list as a PNG in `~/Pictures/Pulse`, also copied.
 - **CSV log** (⌘L): every sensor to `~/Documents/Pulse/Logs`, Excel-friendly.
 - **Crash Watch**: a ten-minute black box of key values flushed to disk every 3 s.
   After a kernel panic or a forced power-off, it shows the last and peak values and
   likely causes; app crashes and panics come from macOS's DiagnosticReports.
+- **Battery health**: capacity left, wear, cycles and a plain verdict.
+- **Light on the CPU**: charts animate on Core Animation from one shared 15 fps clock,
+  only while the window is visible.
 - **Hungarian and English**, following the system language; °C / °F; adjustable
   warm and hot thresholds; launch at login.
 
@@ -36,7 +56,9 @@ no drivers, no root, no telemetry.
 | Battery | AppleSmartBattery | same |
 | Network | routing socket 64-bit counters | same |
 
-Everything is read-only: Pulse never writes to the SMC or any hardware.
+Monitoring is read-only. Only the fan control helper (a root LaunchDaemon you install
+from the fan sheet, and can remove there) writes fan targets to the SMC; it hands every
+fan back to the system when it stops.
 
 ## Build
 
@@ -54,7 +76,8 @@ The app is ad-hoc signed, not notarized: the first launch needs right-click → 
 
 ```
 Sources/CPulseSystem   C bridge: SMC user client, IOHID event system
-Sources/PulseCore      sensor providers, sampler, store, formatting, CSV, crash watch
+Sources/PulseCore      sensor providers, sampler, store, formatting, CSV, crash watch, fan control logic
+Sources/PulseFanHelper root helper that drives the fans
 Sources/Pulse          SwiftUI app: views, settings, menu bar, snapshot
 Tests/PulseCoreTests   unit tests (Swift Testing)
 tools/                 app bundle build and icon drawing
