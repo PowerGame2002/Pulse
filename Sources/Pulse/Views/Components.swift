@@ -524,7 +524,8 @@ private struct LiveNumberLabel: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: LiveNumberView, context: Context) -> CGSize? {
-        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        // Wide enough for the value on screen and the one it is holding back.
+        let width = [text, nsView.shownText].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return CGSize(width: ceil(width), height: ceil(font.ascender - font.descender))
     }
 }
@@ -532,9 +533,17 @@ private struct LiveNumberLabel: NSViewRepresentable {
 final class LiveNumberView: NSView {
     private let label = CATextLayer()
     private var text = ""
+    var shownText: String { text }
     private var font = NSFont.systemFont(ofSize: 13)
     private var followedID: String?
     private weak var store: SensorStore?
+    /// Each number holds a value for a few seconds before it moves on, so
+    /// the overview reads calmly; the holds differ per number and start at
+    /// random phases, so numbers never change all together.
+    private let hold = Double.random(in: 2.2...3.2)
+    private var holdUntil = CACurrentMediaTime() + Double.random(in: 0...2.5)
+    private var pending: String?
+    private var holdTimer: Timer?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -566,8 +575,21 @@ final class LiveNumberView: NSView {
         }
     }
 
+    isolated deinit {
+        holdTimer?.invalidate()
+    }
+
     func show(_ newText: String, font newFont: NSFont) {
+        let now = CACurrentMediaTime()
+        if !text.isEmpty, newFont == font, now < holdUntil {
+            // Still holding the current value: remember the newest one.
+            pending = newText == text ? nil : newText
+            scheduleRelease(at: holdUntil)
+            return
+        }
+        pending = nil
         guard newText != text || newFont != font else { return }
+        if !text.isEmpty { holdUntil = now + hold }
         let fade = !text.isEmpty && newFont == font
         text = newText
         font = newFont
@@ -578,6 +600,20 @@ final class LiveNumberView: NSView {
             label.add(transition, forKey: "fade")
         }
         render()
+    }
+
+    private func scheduleRelease(at time: CFTimeInterval) {
+        guard holdTimer == nil else { return }
+        let timer = Timer(timeInterval: max(0.05, time - CACurrentMediaTime()), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.holdTimer = nil
+                if let pending = self.pending { self.show(pending, font: self.font) }
+            }
+        }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
     }
 
     override func layout() {
