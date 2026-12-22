@@ -117,8 +117,50 @@ private struct AboutSettings: View {
             Text(L10n.t(.aboutText)).foregroundStyle(.secondary)
             Text(SystemInfo.cpuName + " · " + SystemInfo.modelIdentifier)
                 .font(.caption).foregroundStyle(.tertiary)
+            UpdateBox().padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
         .padding(30)
+    }
+}
+
+private struct UpdateBox: View {
+    @State private var updater = Updater.shared
+
+    var body: some View {
+        @Bindable var updater = updater
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Button(L10n.pick("Frissítés keresése", "Check for updates")) {
+                    Task { await updater.check(userInitiated: true) }
+                }
+                .disabled(busy)
+                if busy { ProgressView().controlSize(.small) }
+            }
+            Text(status).font(.caption).foregroundStyle(.secondary)
+            Toggle(L10n.pick("Naponta egyszer magától is nézze", "Check automatically once a day"),
+                   isOn: $updater.automaticChecks)
+                .toggleStyle(.checkbox)
+                .font(.caption)
+        }
+    }
+
+    private var busy: Bool {
+        switch updater.state {
+        case .checking, .downloading, .installing: return true
+        default: return false
+        }
+    }
+
+    private var status: String {
+        switch updater.state {
+        case .idle: return " "
+        case .checking: return L10n.pick("Keresés…", "Checking…")
+        case .upToDate: return L10n.pick("Ez a legfrissebb verzió.", "You have the latest version.")
+        case .available(let v): return L10n.pick("Elérhető: \(v)", "Available: \(v)")
+        case .downloading: return L10n.pick("Letöltés…", "Downloading…")
+        case .installing: return L10n.pick("Telepítés, a Pulse mindjárt újraindul…", "Installing, Pulse restarts in a moment…")
+        case .failed(let why): return L10n.pick("Nem sikerült: ", "Failed: ") + why
+        }
     }
 }

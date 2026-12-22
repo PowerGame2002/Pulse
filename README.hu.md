@@ -16,6 +16,21 @@ választható ventilátor-vezérlés telepít egy kis segédprogramot a jelszava
   <img src="docs/overview.png" alt="Áttekintés">
 </p>
 
+## Letöltés
+
+1. Töltsd le a `Pulse-<verzió>.zip` fájlt a [legújabb kiadásból](https://github.com/PowerGame2002/Pulse/releases/latest),
+   és csomagold ki.
+2. Húzd a `Pulse.app`-ot az **Alkalmazások** mappába.
+3. A Pulse ingyenes és nyílt forrású, de nincs fizetős Apple fejlesztői aláírása, ezért az
+   első indítás előtt a macOS egyszer rákérdez:
+   - macOS 14: jobb klikk a `Pulse.app`-on → **Megnyitás** → **Megnyitás**.
+   - macOS 15 és újabb: nyisd meg egyszer, zárd be a figyelmeztetést, majd
+     **Rendszerbeállítások → Adatvédelem és biztonság**, és ott a Pulse mellett **Megnyitás mindenképp**.
+   - Vagy a Terminálban: `xattr -dr com.apple.quarantine /Applications/Pulse.app`
+
+Utána a Pulse magát frissíti: naponta egyszer megnézi, van-e új kiadás (Beállítások → Névjegy,
+ott kézzel is kereshetsz, vagy kikapcsolhatod), letölti és újraindul.
+
 ## Képernyőképek
 
 | Hőtérkép | Szenzorok a nagy grafikonnal |
@@ -89,7 +104,7 @@ Xcode 16+ (Swift 6) kell, macOS 14 vagy újabb rendszeren.
 
 ```bash
 swift test                      # egységtesztek
-tools/build-app.sh 0.1.0        # → build/Pulse.app (univerzális, ad-hoc aláírt)
+tools/build-app.sh 0.8.0        # → build/Pulse.app (univerzális, ad-hoc aláírt)
 build/Pulse.app/Contents/MacOS/Pulse --dump   # minden érzékelő kiírása egyszer
 ```
 
@@ -103,5 +118,5 @@ Sources/PulseCore      érzékelő-szolgáltatók, mintavevő, tároló, formáz
 Sources/PulseFanHelper root segéd, ami a ventilátorokat vezérli
 Sources/Pulse          SwiftUI alkalmazás: nézetek, beállítások, menüsor, pillanatkép
 Tests/PulseCoreTests   egységtesztek (Swift Testing)
-tools/                 app-csomag fordítás és ikonrajzolás
+tools/                 app-csomag fordítás, ikonrajzolás, kiadás (tools/release.sh)
 ```

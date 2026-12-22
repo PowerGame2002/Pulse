@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         source.resume()
         termSource = source
         WindowCapture.scheduleIfRequested()
+        Updater.shared.checkInBackgroundIfDue()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

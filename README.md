@@ -16,6 +16,21 @@ installs a small helper with your password.
   <img src="docs/overview.png" alt="Overview">
 </p>
 
+## Download
+
+1. Download `Pulse-<version>.zip` from the [latest release](https://github.com/PowerGame2002/Pulse/releases/latest)
+   and unzip it.
+2. Move `Pulse.app` to **Applications**.
+3. Pulse is free and open source, but not signed with a paid Apple developer ID, so macOS
+   asks once before the first launch:
+   - macOS 14: right-click `Pulse.app` → **Open** → **Open**.
+   - macOS 15 and later: open it once, close the warning, then go to
+     **System Settings → Privacy & Security** and click **Open Anyway** next to Pulse.
+   - Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Pulse.app`
+
+After that Pulse updates itself: it looks for a new release once a day (Settings → About,
+where you can also check by hand or turn it off), downloads it and restarts.
+
 ## Screenshots
 
 | Heat map | Sensors with the large chart |
@@ -85,7 +100,7 @@ Requires Xcode 16+ (Swift 6) on macOS 14 or later.
 
 ```bash
 swift test                      # unit tests
-tools/build-app.sh 0.1.0        # → build/Pulse.app (universal, ad-hoc signed)
+tools/build-app.sh 0.8.0        # → build/Pulse.app (universal, ad-hoc signed)
 build/Pulse.app/Contents/MacOS/Pulse --dump   # print every sensor once
 ```
 
@@ -99,5 +114,5 @@ Sources/PulseCore      sensor providers, sampler, store, formatting, CSV, crash 
 Sources/PulseFanHelper root helper that drives the fans
 Sources/Pulse          SwiftUI app: views, settings, menu bar, snapshot
 Tests/PulseCoreTests   unit tests (Swift Testing)
-tools/                 app bundle build and icon drawing
+tools/                 app bundle build, icon drawing, release (tools/release.sh)
 ```
