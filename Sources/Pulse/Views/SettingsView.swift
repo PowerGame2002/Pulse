@@ -10,6 +10,8 @@ struct SettingsView: View {
                 .tabItem { Label(L10n.t(.general), systemImage: "gearshape") }
             MenuBarSettings()
                 .tabItem { Label(L10n.t(.menuBar), systemImage: "menubar.rectangle") }
+            UpdateSettings()
+                .tabItem { Label(L10n.pick("Frissítés", "Updates"), systemImage: "arrow.triangle.2.circlepath") }
             AboutSettings()
                 .tabItem { Label(L10n.t(.about), systemImage: "info.circle") }
         }
@@ -117,31 +119,63 @@ private struct AboutSettings: View {
             Text(L10n.t(.aboutText)).foregroundStyle(.secondary)
             Text(SystemInfo.cpuName + " · " + SystemInfo.modelIdentifier)
                 .font(.caption).foregroundStyle(.tertiary)
-            UpdateBox().padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
         .padding(30)
     }
 }
 
-private struct UpdateBox: View {
+private struct UpdateSettings: View {
     @State private var updater = Updater.shared
 
     var body: some View {
         @Bindable var updater = updater
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                Button(L10n.pick("Frissítés keresése", "Check for updates")) {
-                    Task { await updater.check(userInitiated: true) }
+        Form {
+            Section {
+                LabeledContent(L10n.pick("Telepített verzió", "Installed version")) {
+                    Text(Updater.currentVersion).monospacedDigit().fontWeight(.semibold)
                 }
-                .disabled(busy)
-                if busy { ProgressView().controlSize(.small) }
+                LabeledContent(L10n.pick("Legújabb verzió", "Latest version")) {
+                    HStack(spacing: 6) {
+                        if busy { ProgressView().controlSize(.small) }
+                        Text(updater.latest?.version ?? "–").monospacedDigit()
+                    }
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: statusSymbol).foregroundStyle(statusColor)
+                    Text(status)
+                    Spacer()
+                    if case .available = updater.state {
+                        Button(L10n.pick("Frissítés most", "Update now")) { updater.installLatest() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    Button(L10n.pick("Frissítés keresése", "Check now")) {
+                        Task { await updater.check(userInitiated: true, quiet: true) }
+                    }
+                    .disabled(busy)
+                }
             }
-            Text(status).font(.caption).foregroundStyle(.secondary)
-            Toggle(L10n.pick("Naponta egyszer magától is nézze", "Check automatically once a day"),
-                   isOn: $updater.automaticChecks)
-                .toggleStyle(.checkbox)
-                .font(.caption)
+            if let notes = updater.latest?.notes.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+                Section(L10n.pick("Újdonságok a \(updater.latest?.version ?? "")-ban", "What's new in \(updater.latest?.version ?? "")")) {
+                    ScrollView {
+                        Text(notes).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxHeight: 150)
+                }
+            }
+            Section {
+                Toggle(L10n.pick("Minden indításkor nézze meg, van-e új verzió",
+                                 "Check for a new version every time Pulse starts"),
+                       isOn: $updater.automaticChecks)
+                Link(L10n.pick("Összes kiadás a GitHubon", "All releases on GitHub"),
+                     destination: URL(string: "https://github.com/\(Updater.repository)/releases")!)
+                    .font(.callout)
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            if updater.state == .idle { await updater.check(userInitiated: true, quiet: true) }
         }
     }
 
@@ -152,12 +186,30 @@ private struct UpdateBox: View {
         }
     }
 
+    private var statusSymbol: String {
+        switch updater.state {
+        case .upToDate: "checkmark.circle.fill"
+        case .available: "arrow.down.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        default: "clock"
+        }
+    }
+
+    private var statusColor: Color {
+        switch updater.state {
+        case .upToDate: .green
+        case .available: .blue
+        case .failed: .orange
+        default: .secondary
+        }
+    }
+
     private var status: String {
         switch updater.state {
-        case .idle: return " "
+        case .idle: return L10n.pick("Még nem kerestem.", "Not checked yet.")
         case .checking: return L10n.pick("Keresés…", "Checking…")
-        case .upToDate: return L10n.pick("Ez a legfrissebb verzió.", "You have the latest version.")
-        case .available(let v): return L10n.pick("Elérhető: \(v)", "Available: \(v)")
+        case .upToDate: return L10n.pick("A legfrissebb verzió fut.", "You have the latest version.")
+        case .available(let v): return L10n.pick("Új verzió érhető el: \(v)", "New version available: \(v)")
         case .downloading: return L10n.pick("Letöltés…", "Downloading…")
         case .installing: return L10n.pick("Telepítés, a Pulse mindjárt újraindul…", "Installing, Pulse restarts in a moment…")
         case .failed(let why): return L10n.pick("Nem sikerült: ", "Failed: ") + why

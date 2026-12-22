@@ -64,6 +64,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { SidebarUpdateFooter() }
             .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         } detail: {
             PageHost(page: page, search: $search, collapsedDevices: $collapsedDevices)
@@ -158,5 +159,126 @@ private struct PageHost: View {
     private var subtitle: String {
         guard let update = model.store.lastUpdate else { return "" }
         return update.formatted(date: .omitted, time: .standard)
+    }
+}
+
+/// Bottom of the sidebar: the running version, which turns into a
+/// "Check for updates" button on hover, and lights up by itself when a
+/// newer release is out.
+private struct SidebarUpdateFooter: View {
+    @State private var updater = Updater.shared
+    @State private var hovering = false
+    @State private var justChecked = false
+
+    var body: some View {
+        Group {
+            switch updater.state {
+            case .available(let version):
+                availableCard(version)
+            case .downloading, .installing:
+                progressRow
+            default:
+                versionRow
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+        .animation(.snappy, value: updater.state)
+    }
+
+    private var versionRow: some View {
+        Button {
+            justChecked = false
+            Task {
+                await updater.check(userInitiated: true, quiet: true)
+                justChecked = true
+                try? await Task.sleep(for: .seconds(4))
+                justChecked = false
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: rowSymbol)
+                    .foregroundStyle(rowColor)
+                    .frame(width: 16)
+                Text(rowText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if updater.state == .checking { ProgressView().controlSize(.mini) }
+            }
+            .font(.callout)
+            .foregroundStyle(hovering ? .primary : .secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(hovering ? Color.primary.opacity(0.07) : .clear,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(updater.state == .checking)
+        .onHover { hovering = $0 }
+        .help(L10n.pick("Frissítés keresése", "Check for updates"))
+    }
+
+    private var rowText: String {
+        if updater.state == .checking { return L10n.pick("Keresés…", "Checking…") }
+        if justChecked, updater.state == .upToDate { return L10n.pick("Ez a legfrissebb", "You're up to date") }
+        if justChecked, case .failed = updater.state { return L10n.pick("Nem sikerült keresni", "Check failed") }
+        if hovering { return L10n.pick("Frissítés keresése", "Check for updates") }
+        return "Pulse \(Updater.currentVersion)"
+    }
+
+    private var rowSymbol: String {
+        if justChecked, updater.state == .upToDate { return "checkmark.circle.fill" }
+        if justChecked, case .failed = updater.state { return "exclamationmark.triangle.fill" }
+        return hovering ? "arrow.triangle.2.circlepath" : "info.circle"
+    }
+
+    private var rowColor: Color {
+        if justChecked, updater.state == .upToDate { return .green }
+        if justChecked, case .failed = updater.state { return .orange }
+        return .secondary
+    }
+
+    private func availableCard(_ version: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                Text(L10n.pick("Új verzió: \(version)", "New version: \(version)"))
+                    .fontWeight(.semibold)
+            }
+            .font(.callout)
+            Text(L10n.pick("Most: \(Updater.currentVersion)", "You have \(Updater.currentVersion)"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button {
+                updater.installLatest()
+            } label: {
+                Label(L10n.pick("Frissítés", "Update"), systemImage: "arrow.down.circle.fill")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.accentColor.opacity(0.35)))
+    }
+
+    private var progressRow: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(updater.state == .installing
+                 ? L10n.pick("Telepítés, újraindul…", "Installing, restarting…")
+                 : L10n.pick("Letöltés…", "Downloading…"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
     }
 }

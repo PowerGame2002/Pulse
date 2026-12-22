@@ -65,18 +65,17 @@ final class Updater {
         return false
     }
 
-    /// Called at launch: at most once a day, and only when the user left it on.
+    /// Called at every launch, unless the user turned it off.
     func checkInBackgroundIfDue() {
         guard automaticChecks else { return }
-        let last = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date ?? .distantPast
-        guard Date().timeIntervalSince(last) > 20 * 3600 else { return }
         Task {
             try? await Task.sleep(for: .seconds(8))
-            await check(userInitiated: false)
+            // Quiet: the sidebar footer lights up when there is something new.
+            await check(userInitiated: false, quiet: true)
         }
     }
 
-    func check(userInitiated: Bool) async {
+    func check(userInitiated: Bool, quiet: Bool = false) async {
         if case .downloading = state { return }
         if case .installing = state { return }
         state = .checking
@@ -87,15 +86,24 @@ final class Updater {
             if let release, Self.isNewer(release.version, than: Self.currentVersion) {
                 state = .available(version: release.version)
                 let skipped = UserDefaults.standard.string(forKey: Self.skippedKey)
-                if userInitiated || skipped != release.version {
+                if !quiet && (userInitiated || skipped != release.version) {
                     offer(release)
                 }
             } else {
                 state = .upToDate
+                if userInitiated && !quiet { tellUpToDate() }
             }
         } catch {
             state = userInitiated ? .failed(error.localizedDescription) : .idle
         }
+    }
+
+    private func tellUpToDate() {
+        let alert = NSAlert()
+        alert.messageText = L10n.pick("A legfrissebb verzió fut", "You're up to date")
+        alert.informativeText = L10n.pick("Pulse \(Self.currentVersion)", "Pulse \(Self.currentVersion)")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 
     private func offer(_ release: Release) {

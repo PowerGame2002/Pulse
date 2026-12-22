@@ -24,6 +24,11 @@ struct PulseApp: App {
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button(L10n.pick("Frissítés keresése…", "Check for Updates…")) {
+                    Task { await Updater.shared.check(userInitiated: true) }
+                }
+            }
         }
 
         Settings {
@@ -140,7 +145,8 @@ enum WindowCapture {
     static func capture(to url: URL) {
         let windows = NSApp.windows.filter { $0.isVisible && $0.level == .normal && $0.frame.width > 400 }
         // An open sheet is what the user looks at: capture it instead.
-        let main = windows.first
+        // `--capture-key` captures whichever window is in front (e.g. Settings).
+        let main = CommandLine.arguments.contains("--capture-key") ? (NSApp.keyWindow ?? windows.first) : windows.first
         guard let window = main?.attachedSheet ?? main,
               let view = window.contentView?.superview ?? window.contentView,
               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
