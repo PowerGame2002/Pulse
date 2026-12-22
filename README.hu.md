@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PowerGame2002/Pulse/releases/latest"><img src="https://img.shields.io/github/v/release/PowerGame2002/Pulse?label=letöltés&style=for-the-badge&color=2ea44f" alt="Letöltés"></a>
+  <a href="https://github.com/PowerGame2002/Pulse/releases/latest"><img src="https://img.shields.io/github/v/release/PowerGame2002/Pulse?label=let%C3%B6lt%C3%A9s&style=for-the-badge&color=2ea44f" alt="Letöltés"></a>
 </p>
 
 <p align="center">
