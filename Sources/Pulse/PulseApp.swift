@@ -12,6 +12,7 @@ struct PulseApp: App {
             DumpCommand.run()
             exit(0)
         }
+        SingleInstance.handOffIfAlreadyRunning()
     }
 
     var body: some Scene {
@@ -151,3 +152,24 @@ enum WindowCapture {
     }
 }
 
+
+/// Opening Pulse again while it runs brings the running copy forward instead
+/// of starting a second one (two copies would sample and drive the fans twice).
+enum SingleInstance {
+    static func handOffIfAlreadyRunning() {
+        // Developer aids (`--capture`, `--page`, ...) may run next to the installed app.
+        guard !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }),
+              let bundleID = Bundle.main.bundleIdentifier else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != me && !$0.isTerminated }
+        guard let running = others.first else { return }
+        running.activate()
+        // Ask the running copy to show its window (it may live only in the menu bar).
+        DistributedNotificationCenter.default().postNotificationName(
+            showWindowNotification, object: nil, userInfo: nil, deliverImmediately: true)
+        exit(0)
+    }
+
+    static let showWindowNotification = Notification.Name("app.pulse.showMainWindow")
+}

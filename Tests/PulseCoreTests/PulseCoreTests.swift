@@ -481,3 +481,29 @@ struct FanControlTests {
     }
 }
 
+
+@Suite("Fast number formatting")
+struct FastFormattingTests {
+    @Test func fixedMatchesPrintf() {
+        let values: [Double] = [0, 0.004, 0.005, 1, 9.995, 12.345, 99.95, 1234.5, -3.14159, -0.001, 6155]
+        for value in values {
+            for decimals in 0...3 {
+                let expected = String(format: "%.\(decimals)f", locale: Locale(identifier: "en_US_POSIX"),
+                                      (value * pow(10, Double(decimals))).rounded() / pow(10, Double(decimals)))
+                    .replacingOccurrences(of: "-0.000", with: "0.000")
+                let got = ValueFormatter.number(value, decimals: decimals)
+                #expect(got == expected.replacingOccurrences(of: "^-0(\\.0*)?$", with: "0$1", options: .regularExpression),
+                        "\(value) \(decimals)")
+            }
+        }
+    }
+
+    @Test func blackBoxLine() {
+        let row = BlackBoxRow(time: Date(timeIntervalSince1970: 100), values: [.cpuTemperature: 71.256, .cpuLoad: -0.004])
+        let line = BlackBoxFile.line(row)
+        #expect(line.hasPrefix("100,"))
+        #expect(line.contains("71.26"))
+        #expect(!line.contains("-0.00"))
+        #expect(BlackBoxFile.decode(BlackBoxFile.header + "\n" + line + "\n").first?.values[.cpuTemperature] == 71.26)
+    }
+}

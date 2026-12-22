@@ -52,12 +52,16 @@ typedef struct {
 
 _Static_assert(sizeof(SMCParamStruct) == 80, "SMCParamStruct must match the kernel layout");
 
+enum { kKeyCacheSize = 4096 };  // power of two
+
 struct PulseSMC {
     io_connect_t connection;
-    // Small key-info cache: the SMC is slow and key info never changes.
-    uint32_t cacheKeys[256];
-    SMCKeyInfoData cacheInfo[256];
-    int cacheCount;
+    // Key-info cache: the SMC is slow and key info never changes. An open
+    // addressing table big enough for every key of a Mac (discovery walks all
+    // of them; with the old 256-slot list the keys sampled every second missed
+    // the cache and cost two kernel calls each).
+    uint32_t cacheKeys[kKeyCacheSize];
+    SMCKeyInfoData cacheInfo[kKeyCacheSize];
 };
 
 PulseSMC *pulse_smc_open(void) {
@@ -97,10 +101,16 @@ static bool smc_call(PulseSMC *smc, SMCParamStruct *input, SMCParamStruct *outpu
 }
 
 static bool smc_key_info_raw(PulseSMC *smc, uint32_t key, SMCKeyInfoData *outInfo) {
-    for (int i = 0; i < smc->cacheCount; i++) {
-        if (smc->cacheKeys[i] == key) {
-            *outInfo = smc->cacheInfo[i];
+    // Key 0 is never a real SMC key, so it marks an empty slot.
+    uint32_t slot = (key * 2654435761u) & (kKeyCacheSize - 1);
+    for (int probe = 0; probe < 16; probe++) {
+        uint32_t index = (slot + probe) & (kKeyCacheSize - 1);
+        if (smc->cacheKeys[index] == key && key != 0) {
+            *outInfo = smc->cacheInfo[index];
             return true;
+        }
+        if (smc->cacheKeys[index] == 0) {
+            break;
         }
     }
     SMCParamStruct input;
@@ -113,10 +123,15 @@ static bool smc_key_info_raw(PulseSMC *smc, uint32_t key, SMCKeyInfoData *outInf
         return false;
     }
     *outInfo = output.keyInfo;
-    if (smc->cacheCount < 256) {
-        smc->cacheKeys[smc->cacheCount] = key;
-        smc->cacheInfo[smc->cacheCount] = output.keyInfo;
-        smc->cacheCount++;
+    if (key != 0) {
+        for (int probe = 0; probe < 16; probe++) {
+            uint32_t index = (slot + probe) & (kKeyCacheSize - 1);
+            if (smc->cacheKeys[index] == 0) {
+                smc->cacheKeys[index] = key;
+                smc->cacheInfo[index] = output.keyInfo;
+                break;
+            }
+        }
     }
     return true;
 }

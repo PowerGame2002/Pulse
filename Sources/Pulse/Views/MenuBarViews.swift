@@ -8,13 +8,17 @@ import SwiftUI
 struct MenuBarLabelContent: View {
     let store: SensorStore
     let settings: AppSettings
+    /// Light or dark menu bar: the tiles have no background of their own.
+    var dark = true
+
+    private var ink: Color { dark ? .white : .black }
 
     var body: some View {
         let readings = settings.menuBarSensors.compactMap { store.reading($0) }
-        HStack(spacing: 3) {
+        HStack(spacing: 7) {
             if readings.isEmpty {
                 Image(systemName: "waveform.path.ecg").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(ink)
             }
             ForEach(readings) { reading in
                 tile(for: reading)
@@ -23,23 +27,63 @@ struct MenuBarLabelContent: View {
         .fixedSize()
     }
 
+    /// Everything the rendered tiles depend on: when it has not changed the
+    /// label reuses the last image instead of rendering a new one.
+    var signature: String {
+        let readings = settings.menuBarSensors.compactMap { store.reading($0) }
+        return "\(dark);" + readings.map {
+            "\($0.id)=\(value(for: $0))|\(caption(for: $0))|\(color(for: $0))|\(Int(fill(for: $0) * 40))"
+        }.joined(separator: ";")
+    }
+
+    /// A caption, the value, and a slim bar underneath showing how close the
+    /// value is to the top of its range, coloured by its level.
     private func tile(for reading: Reading) -> some View {
-        VStack(spacing: -1) {
-            HStack(spacing: 2) {
-                Image(systemName: symbol(for: reading))
-                Text(caption(for: reading))
-            }
-            .font(.system(size: 7, weight: .heavy))
-            .opacity(0.85)
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(caption(for: reading))
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(ink.opacity(0.55))
             Text(value(for: reading))
-                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .monospacedDigit()
+                .foregroundStyle(ink)
         }
-        .foregroundStyle(.white)
         .fixedSize()
-        .padding(.horizontal, 5)
+        .padding(.bottom, 4.5)
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(ink.opacity(0.15))
+                    Capsule().fill(color(for: reading))
+                        .frame(width: max(2.5, geometry.size.width * fill(for: reading)))
+                }
+            }
+            .frame(height: 2.5)
+        }
+        .frame(minWidth: 34, alignment: .leading)
+        .padding(.horizontal, 3)
         .frame(height: 21)
-        .background(color(for: reading).gradient, in: RoundedRectangle(cornerRadius: 4.5))
+    }
+
+    /// 0...1: how far the value is along its range.
+    private func fill(for reading: Reading) -> Double {
+        let fraction: Double
+        switch reading.kind {
+        case .fan:
+            let low = store.reading(reading.id + ".min")?.value ?? 0
+            let high = store.reading(reading.id + ".max")?.value ?? 6000
+            fraction = high > low ? (reading.value - low) / (high - low) : 0
+        case .memory:
+            fraction = (store.reading("\(reading.deviceID)/load")?.value ?? 0) / 100
+        case .temperature:
+            // 30 °C reads as empty, 100 °C as full.
+            fraction = (reading.value - 30) / 70
+        case .load:
+            fraction = reading.value / 100
+        default:
+            fraction = 0.5
+        }
+        return min(1, max(0, fraction))
     }
 
     // MARK: Content
@@ -87,7 +131,7 @@ struct MenuBarLabelContent: View {
     private func color(for reading: Reading) -> Color {
         switch reading.kind {
         case .fan:
-            return Color(red: 0.20, green: 0.50, blue: 0.80)
+            return Color(red: 0.35, green: 0.70, blue: 0.98)
         case .memory:
             // Memory in bytes takes its colour from how full memory is.
             guard let load = store.reading("\(reading.deviceID)/load") else { return Color(white: 0.35) }
@@ -117,6 +161,12 @@ struct MenuBarLabel: View {
             }
         }
         .task { openMainWindowAtLaunch() }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: SingleInstance.showWindowNotification)) { _ in
+            // A second launch handed off to this copy: show the window.
+            NSApp.setActivationPolicy(.regular)
+            openWindow(id: "main")
+            NSApp.activate()
+        }
     }
 
     /// The menu bar label exists from launch to quit, so it is the one place
@@ -131,11 +181,20 @@ struct MenuBarLabel: View {
         }
     }
 
+    @MainActor private static var lastSignature = ""
+    @MainActor private static var lastImage: NSImage?
+
     @MainActor private func render() -> NSImage? {
-        let renderer = ImageRenderer(content: MenuBarLabelContent(store: model.store, settings: model.settings))
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let content = MenuBarLabelContent(store: model.store, settings: model.settings, dark: dark)
+        let signature = content.signature + "#\(NSScreen.main?.backingScaleFactor ?? 2)"
+        if signature == Self.lastSignature, let image = Self.lastImage { return image }
+        let renderer = ImageRenderer(content: content)
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         guard let image = renderer.nsImage else { return nil }
         image.isTemplate = false
+        Self.lastSignature = signature
+        Self.lastImage = image
         // Developer aid: `--menubar-png <path>` saves the label for checking.
         let arguments = CommandLine.arguments
         if let index = arguments.firstIndex(of: "--menubar-png"), index + 1 < arguments.count,

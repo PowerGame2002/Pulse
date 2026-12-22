@@ -76,7 +76,27 @@ public struct ValueFormatter: Sendable {
         let rounded = (value * pow(10, Double(decimals))).rounded() / pow(10, Double(decimals))
         // Avoid "-0".
         let clean = rounded == 0 ? 0 : rounded
-        return String(format: "%.\(decimals)f", locale: Locale(identifier: "en_US_POSIX"), clean)
+        return fixed(clean, decimals: decimals)
+    }
+
+    /// "%.Nf" with a dot, without `String(format:)` and `Locale`: this runs
+    /// for every number on screen every second, and the Foundation path was
+    /// a measurable share of the app's CPU time.
+    static func fixed(_ value: Double, decimals: Int) -> String {
+        guard value.isFinite else { return "–" }
+        let places = max(0, min(decimals, 6))
+        var factor = 1
+        for _ in 0..<places { factor *= 10 }
+        let scaled = (abs(value) * Double(factor)).rounded()
+        guard scaled < 9e15 else { return String(format: "%.\(places)f", value) }
+        let total = Int(scaled)
+        let whole = total / factor
+        var text = (value < 0 && total > 0 ? "-" : "") + String(whole)
+        if places > 0 {
+            let fraction = String(total % factor)
+            text += "." + String(repeating: "0", count: places - fraction.count) + fraction
+        }
+        return text
     }
 
     /// Binary units, as macOS shows memory (1 GB = 1024³ bytes).

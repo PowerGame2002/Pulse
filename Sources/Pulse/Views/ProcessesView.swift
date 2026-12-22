@@ -248,9 +248,23 @@ private struct AppIcon: View {
             .frame(width: 26, height: 26)
     }
 
+    /// Icons are looked up once per program: the rows are rebuilt every
+    /// refresh, and NSWorkspace icon lookups are not cheap.
+    @MainActor private static var cache: [String: NSImage] = [:]
+
     private var icon: NSImage {
-        if let bundle = usage.bundlePath { return NSWorkspace.shared.icon(forFile: bundle) }
-        if let pid = usage.pids.first, let image = NSRunningApplication(processIdentifier: pid)?.icon { return image }
-        return NSWorkspace.shared.icon(for: .unixExecutable)
+        let key = usage.bundlePath ?? usage.name
+        if let cached = Self.cache[key] { return cached }
+        let image: NSImage
+        if let bundle = usage.bundlePath {
+            image = NSWorkspace.shared.icon(forFile: bundle)
+        } else if let pid = usage.pids.first, let app = NSRunningApplication(processIdentifier: pid)?.icon {
+            image = app
+        } else {
+            image = NSWorkspace.shared.icon(for: .unixExecutable)
+        }
+        if Self.cache.count > 400 { Self.cache.removeAll() }
+        Self.cache[key] = image
+        return image
     }
 }

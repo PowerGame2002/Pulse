@@ -68,16 +68,32 @@ public struct BlackBoxRow: Equatable, Sendable {
 
 /// Encodes and decodes the black box CSV.
 public enum BlackBoxFile {
+    public static var header: String {
+        "time," + BlackBoxChannel.allCases.map(\.rawValue).joined(separator: ",")
+    }
+
     public static func encode(_ rows: [BlackBoxRow]) -> String {
-        let channels = BlackBoxChannel.allCases
-        var lines = ["time," + channels.map(\.rawValue).joined(separator: ",")]
-        for row in rows {
-            let fields = [String(format: "%.0f", row.time.timeIntervalSince1970)] + channels.map { channel in
-                row.values[channel].map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
-            }
-            lines.append(fields.joined(separator: ","))
+        ([header] + rows.map(line)).joined(separator: "\n") + "\n"
+    }
+
+    /// One CSV line. Called for every sample, so it avoids `String(format:)`
+    /// and `Locale`, which dominated the app's CPU time when re-run for the
+    /// whole ten-minute window every flush.
+    public static func line(_ row: BlackBoxRow) -> String {
+        var line = String(Int(row.time.timeIntervalSince1970.rounded()))
+        for channel in BlackBoxChannel.allCases {
+            line += ","
+            if let value = row.values[channel], value.isFinite { line += twoDecimals(value) }
         }
-        return lines.joined(separator: "\n") + "\n"
+        return line
+    }
+
+    /// "12.30" style, always a dot, two decimals.
+    static func twoDecimals(_ value: Double) -> String {
+        let hundredths = Int((abs(value) * 100).rounded())
+        let fraction = hundredths % 100
+        return (value < 0 && hundredths > 0 ? "-" : "") + String(hundredths / 100)
+            + (fraction < 10 ? ".0" : ".") + String(fraction)
     }
 
     public static func decode(_ text: String) -> [BlackBoxRow] {
@@ -111,6 +127,8 @@ public final class BlackBoxRecorder: @unchecked Sendable {
     public let directory: URL
     private let queue = DispatchQueue(label: "app.pulse.blackbox", qos: .utility)
     private var rows: [BlackBoxRow] = []
+    /// The CSV line of each row, encoded once when the row arrives.
+    private var lines: [String] = []
     private var lastFlush = Date.distantPast
 
     private var fileURL: URL { directory.appendingPathComponent("blackbox.csv") }
@@ -162,9 +180,12 @@ public final class BlackBoxRecorder: @unchecked Sendable {
         let row = BlackBoxRow(time: sample.timestamp, values: values)
         queue.async { [self] in
             rows.append(row)
+            lines.append(BlackBoxFile.line(row))
             let cutoff = row.time.addingTimeInterval(-Self.window)
             if let first = rows.first, first.time < cutoff {
-                rows.removeAll { $0.time < cutoff }
+                let drop = rows.firstIndex { $0.time >= cutoff } ?? rows.count
+                rows.removeFirst(drop)
+                lines.removeFirst(drop)
             }
             if row.time.timeIntervalSince(lastFlush) >= 3 {
                 flush()
@@ -175,7 +196,7 @@ public final class BlackBoxRecorder: @unchecked Sendable {
 
     private func flush() {
         guard !rows.isEmpty else { return }
-        let data = Data(BlackBoxFile.encode(rows).utf8)
+        let data = Data((BlackBoxFile.header + "\n" + lines.joined(separator: "\n") + "\n").utf8)
         // Atomic write: a crash mid-write leaves the previous file intact.
         try? data.write(to: fileURL, options: .atomic)
     }
