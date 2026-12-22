@@ -70,8 +70,8 @@ with your password; monitoring alone never needs it.
 | <img src="docs/heatmap.png" alt="Heat map"> | <img src="docs/sensors.png" alt="Sensors"> |
 
 <p align="center">
-  <img src="docs/menubar.png" width="420" alt="Menu bar tiles"><br>
-  <sub>Menu bar tiles</sub>
+  <img src="docs/menubar.png" width="460" alt="Menu bar"><br>
+  <sub>Menu bar: caption, value and a level bar</sub>
 </p>
 
 ## ⬇️ Install

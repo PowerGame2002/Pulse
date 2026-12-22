@@ -70,8 +70,8 @@ jelszavaddal; a puszta figyeléshez erre soha nincs szükség.
 | <img src="docs/heatmap.png" alt="Hőtérkép"> | <img src="docs/sensors.png" alt="Szenzorok"> |
 
 <p align="center">
-  <img src="docs/menubar.png" width="420" alt="Menüsor-csempék"><br>
-  <sub>Menüsor-csempék</sub>
+  <img src="docs/menubar.png" width="460" alt="Menüsor"><br>
+  <sub>Menüsor: felirat, érték és szint-csík</sub>
 </p>
 
 ## ⬇️ Telepítés
